@@ -1,0 +1,64 @@
+{
+  "note": "Demo data for the fictional company Test Lighting Co., Ltd. Replace the FAQ with your real policies before relying on drafts.",
+  "kb_documents": [
+    {
+      "title": "General customer service FAQ (DEMO data — replace with your real policies)",
+      "source": "seed/general-cs.json",
+      "content": "# Demo data notice\nThis FAQ contains example policies for the demo company Test Lighting Co., Ltd. Replace every section with your real policies before sending drafts to customers.\n\n# Payment methods\nWe accept T/T (bank transfer) for all orders. Standard terms: 30% deposit to start production, 70% balance before shipment.\nL/C at sight is accepted for orders of two containers or more.\nSamples can be paid by T/T or PayPal.\nWe do not take payments through our website. To pay an order, we send a Proforma Invoice (PI) with our bank details by email.\nOur bank account never changes by email. Customers should confirm bank details with their sales contact by phone or video call before paying.\n\n# Proforma invoice and shipping documents\nWe issue a Proforma Invoice after the customer confirms model, quantity and price.\nWith each shipment we provide the Commercial Invoice, Packing List and Bill of Lading. A Certificate of Origin is available on request.\n\n# Samples\nSamples of standard models are available. Sample preparation takes 3–5 working days.\nSamples are sent by DHL or FedEx express; delivery usually takes 3–7 days. We can also ship with the customer's own express account.\nThe customer pays for samples and express freight; the sample cost is refunded on the first bulk order.\n\n# Production lead time\nStandard models: 25–30 days after the deposit. Custom versions (logo, special color temperature, dimmable): 35–40 days.\nPeak season and Chinese New Year can add 1–2 weeks; the exact date is confirmed together with the Proforma Invoice.\n\n# Minimum order quantity (MOQ)\nStandard models: 100 pcs per model. Custom logo or custom packaging: 500 pcs.\n\n# Delivery terms and shipping\nWe quote FOB Shenzhen by default. EXW, CIF and DDP quotes are available on request.\nSea freight, air freight and express are all possible, with our forwarder or the customer's forwarder.\n\n# Order status and tracking\nAfter dispatch we send the tracking number (express) or the Bill of Lading and vessel details (sea freight) within one working day.\nCustomers can ask their sales contact for the order status at any time.\n\n# Defects, returns and warranty claims\nPlease report defects within 30 days after receiving the goods, with photos or a video and the order number.\nFor defects covered by the warranty, we send replacements free of charge, with the next order or by express if urgent.\nWe do not accept returns of goods that have no quality issue.\nThe warranty period depends on the model; see each product's specification.\n\n# OEM and customization\nWe can print the customer's logo on the product and the carton, and offer custom packaging and custom color temperatures.\nOEM orders need the customer's artwork (AI or PDF file) and approval of a pre-production sample.\n\n# Quality inspection\nThird-party inspection (SGS, BV or the customer's own QC) is welcome before shipment.\n\n# Catalog and price list\nWe send the latest catalog by email on request. Prices depend on model and quantity and are confirmed by the sales contact.\n\n# Office hours and holidays\nOffice hours: Monday to Friday, 9:00–18:00 China time (UTC+8). We usually reply within one working day.\nChinese New Year holiday: about two weeks in January or February; the exact dates are announced in advance."
+    }
+  ],
+  "conversations": [
+    {"name": "Daniel Weber", "email": "daniel.weber@demo.invalid", "language": "en", "messages": [
+      ["customer", "Hi, I tried to pay for my order on your website but the payment keeps failing. What should I do?"],
+      ["agent", "Hi Daniel, sorry for the trouble. We don't take payments through the website. I'll email you a Proforma Invoice with our bank details today. Before you transfer, please confirm the bank details with me by phone."]
+    ]},
+    {"name": "Ana Souza", "email": "ana.souza@demo.invalid", "language": "en", "messages": [
+      ["customer", "Hello, when will our order ship? Please send me the tracking number."],
+      ["agent", "Hi Ana, your order is in final testing now. As soon as it is dispatched, I'll send you the Bill of Lading and vessel details, normally within one working day."]
+    ]},
+    {"name": "Omar Haddad", "email": "omar.haddad@demo.invalid", "language": "en", "messages": [
+      ["customer", "Can we get 2 samples of WP-36 for testing in our showroom?"],
+      ["agent", "Hi Omar, yes, of course. Samples are ready in 3–5 working days and go out by DHL. I'll send you a PI for the samples and freight; the sample cost is refunded on your first order."],
+      ["customer", "Great. Please use our DHL account instead."],
+      ["agent", "Thanks Omar, noted. Please send me your DHL account number and we'll ship with it. I'll share the tracking number once the parcel leaves."]
+    ]},
+    {"name": "Lukas Novak", "email": "lukas.novak@demo.invalid", "language": "en", "messages": [
+      ["customer", "We received the shipment yesterday and several panels are flickering."],
+      ["agent", "Hi Lukas, sorry about this. Could you send me photos or a short video of the flickering panels, how many are affected, and the order number? Once our QC team has checked it, we'll arrange replacements."]
+    ]},
+    {"name": "Fatima Khan", "email": "fatima.khan@demo.invalid", "language": "en", "messages": [
+      ["customer", "Please send your catalog and price list."],
+      ["agent", "Hi Fatima, sure, I'll email you our latest catalog today. Which models and quantities are you interested in? Then I can confirm the prices for you."]
+    ]},
+    {"name": "Carlos Ruiz", "email": "carlos.ruiz@demo.invalid", "language": "en", "messages": [
+      ["customer", "Our customs broker needs a certificate of origin. Can you provide one?"],
+      ["agent", "Hi Carlos, yes, we can provide a certificate of origin with this shipment. Please let me know if your broker needs a specific format."]
+    ]},
+    {"name": "Sophie Martin", "email": "sophie.martin@demo.invalid", "language": "en", "messages": [
+      ["customer", "Our order should have been ready last week. What is happening?"],
+      ["agent", "Hi Sophie, I'm sorry for the delay. The custom color temperature is taking longer in production than planned. I'm checking the new ship date with our production team and will update you as soon as I have it."]
+    ]},
+    {"name": "Ivan Petrov", "email": "ivan.petrov@demo.invalid", "language": "en", "messages": [
+      ["customer", "Will you be working during Chinese New Year? We plan to order in January."],
+      ["agent", "Hi Ivan, our office closes for about two weeks around Chinese New Year. If you can confirm the order early in January, we'll try to finish production before the holiday. I'll send you the exact holiday dates soon."]
+    ]},
+    {"name": "Kenji Sato", "email": "kenji.sato@demo.invalid", "language": "en", "messages": [
+      ["customer", "Can you put our logo on the panels and on the boxes?"],
+      ["agent", "Hi Kenji, yes. We can print your logo on the panel frame and on the carton. Please send your logo file (AI or PDF), and we'll make a pre-production sample for your approval. The MOQ for a custom logo is 500 pcs."]
+    ]},
+    {"name": "Peter Olsen", "email": "peter.olsen@demo.invalid", "language": "en", "messages": [
+      ["customer", "We got an email saying your bank account has changed. Is that correct?"],
+      ["agent", "Hi Peter, thank you for checking with me first. Our bank account has not changed. Please don't pay to any other account, and forward that email to me so we can look into it."]
+    ]},
+    {"name": "Ahmed Ali", "email": "ahmed.ali@demo.invalid", "language": "en", "messages": [
+      ["customer", "What is the lead time for 1000 pcs of DL-6060?"],
+      ["agent", "Hi Ahmed, for 1000 pcs of DL-6060 the lead time is about 25–30 days after the deposit. If you have a target date, tell me and I'll check it with production."],
+      ["customer", "OK. And what are your payment terms?"],
+      ["agent", "Our standard terms are 30% deposit by T/T to start production and 70% before shipment."]
+    ]},
+    {"name": "Grace Mensah", "email": "grace.mensah@demo.invalid", "language": "en", "messages": [
+      ["customer", "Do you accept third-party inspection before shipment? Our client wants SGS."],
+      ["agent", "Hi Grace, yes, SGS inspection before shipment is no problem. Once production is finished, I'll tell you the ready date so you can book the inspector."]
+    ]}
+  ]
+}

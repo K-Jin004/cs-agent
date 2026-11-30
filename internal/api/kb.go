@@ -54,24 +54,31 @@ func (s *Server) createKBDocument(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, errors.New("embedding model not configured (EMBED_MODEL)"))
 		return
 	}
-	chunks := rag.Split(in.Content, kbChunkSize, kbChunkOverlap)
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
-	defer cancel()
-	var vecs [][]float32
-	for i := 0; i < len(chunks); i += kbEmbedBatch {
-		v, err := s.embed.Embed(ctx, chunks[i:min(i+kbEmbedBatch, len(chunks))])
-		if err != nil {
-			fail(w, 502, err)
-			return
-		}
-		vecs = append(vecs, v...)
-	}
-	doc, err := s.store.CreateKBDocument(r.Context(), in.Title, in.Source, in.Content, chunks, vecs)
+	doc, err := s.AddKBDocument(r.Context(), in.Title, in.Source, in.Content)
 	if err != nil {
-		fail(w, 500, err)
+		fail(w, 502, err)
 		return
 	}
 	writeJSON(w, 201, doc)
+}
+
+// AddKBDocument 切块、向量化并保存一份资料（接口和 cmd/seed 共用）。
+func (s *Server) AddKBDocument(ctx context.Context, title, source, content string) (*store.KBDocument, error) {
+	if s.embed == nil || !s.embed.Enabled() {
+		return nil, errors.New("embedding model not configured (EMBED_MODEL)")
+	}
+	chunks := rag.Split(content, kbChunkSize, kbChunkOverlap)
+	ectx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	var vecs [][]float32
+	for i := 0; i < len(chunks); i += kbEmbedBatch {
+		v, err := s.embed.Embed(ectx, chunks[i:min(i+kbEmbedBatch, len(chunks))])
+		if err != nil {
+			return nil, err
+		}
+		vecs = append(vecs, v...)
+	}
+	return s.store.CreateKBDocument(ctx, title, source, content, chunks, vecs)
 }
 
 func (s *Server) listKBDocuments(w http.ResponseWriter, r *http.Request) {

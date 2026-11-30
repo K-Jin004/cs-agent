@@ -22,6 +22,12 @@ Product facts (wattage, beam angle, certifications, …) found in the knowledge 
     export LLM_MODEL=<model name>         # e.g. qwen3:4b-instruct-2507-q4_K_M
     go run ./cmd/server                   # http://127.0.0.1:8090
 
+Optional demo data, safe to run more than once:
+
+    go run ./cmd/seed
+
+This adds a general customer-service FAQ to the knowledge base and 12 sample conversations saved to memory. The FAQ covers payment, PI and documents, samples, lead time, MOQ, shipping, tracking, defects, OEM, inspection and holidays. The conversations show how a rep answers those questions, and polish uses them as style references. All of it is demo data for a fictional company, defined in `seed/general-cs.json`; replace the FAQ with your real policies.
+
 To use the Claude API instead of Ollama:
 
     LLM_PROVIDER=claude ANTHROPIC_API_KEY=sk-ant-... go run ./cmd/server
@@ -102,6 +108,7 @@ Citation markers, signature placeholders and template tokens are stripped automa
     internal/llm        Ollama / Claude chat clients, Ollama embeddings (stdlib only)
     internal/api        HTTP API: drafts, compose, summary, memory, knowledge base, polish, safety checks
     internal/rag        knowledge base chunking + RRF fusion
+    cmd/seed, seed/     demo FAQ + sample conversations (go run ./cmd/seed)
 
 ## Tests
 
