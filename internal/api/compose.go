@@ -81,6 +81,7 @@ func (s *Server) composeDraft(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, fmt.Errorf("instruction too long (max %d chars)", composeMaxInstr))
 		return
 	}
+	_ = s.store.CloseOpenRuns(r.Context(), id) // 业务员改用"AI 帮我写"，卡片流水线作废
 	res, err := s.compose(r.Context(), id, strings.TrimSpace(in.Instruction))
 	if err != nil {
 		fail(w, 502, err)

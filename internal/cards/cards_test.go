@@ -208,6 +208,12 @@ func TestCheckRedLines(t *testing.T) {
 	if len(manual) != 1 || manual[0] != "贬低竞争对手" {
 		t.Errorf("manual checklist: %v", manual)
 	}
+	if h, _ := CheckRedLines(c, "All units pass a 100% aging test.", ""); len(h) != 0 {
+		t.Errorf("a percentage without a discount word is not a discount: %+v", h)
+	}
+	if d := UnsourcedDates("Please confirm by December 10. Delivery in 25 days.", "lead time 25 days"); len(d) != 1 || d[0] != "December 10" {
+		t.Errorf("unsourced dates: %v", d)
+	}
 	if h, _ := CheckRedLines(c, "Price: USD 150/pair, valid for 30 days.", "USD 150/pair 30"); len(h) != 0 {
 		t.Errorf("clean draft flagged: %+v", h)
 	}

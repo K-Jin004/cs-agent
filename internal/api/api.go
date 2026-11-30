@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"cs-agent/internal/cards"
 	"cs-agent/internal/llm"
 	"cs-agent/internal/store"
 )
@@ -18,11 +19,15 @@ import (
 type Server struct {
 	store *store.Store
 	llm   llm.Completer
-	embed llm.Embedder // 可为 nil：不启用对话记忆
+	embed llm.Embedder   // 可为 nil：不启用对话记忆
+	cards *cards.Matcher // 可为 nil：没有加载策略卡时走原来的通用起草
+	tools ToolRegistry
 }
 
 func New(s *store.Store, l llm.Completer, e llm.Embedder) *Server {
-	return &Server{store: s, llm: l, embed: e}
+	srv := &Server{store: s, llm: l, embed: e}
+	srv.tools = defaultTools(srv)
+	return srv
 }
 
 func (s *Server) Routes(mux *http.ServeMux) {
@@ -44,6 +49,12 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/kb/documents/{id}", s.deleteKBDocument)
 	mux.HandleFunc("POST /api/kb/search", s.kbSearchTest)
 	mux.HandleFunc("POST /api/conversations/{id}/compose", s.composeDraft)
+	mux.HandleFunc("GET /api/cards", s.listCards)
+	mux.HandleFunc("GET /api/conversations/{id}/run", s.getOpenRun)
+	mux.HandleFunc("POST /api/runs/{id}/card", s.pickCard)
+	mux.HandleFunc("POST /api/runs/{id}/slots", s.submitSlots)
+	mux.HandleFunc("POST /api/runs/{id}/send", s.sendRun)
+	mux.HandleFunc("POST /api/runs/{id}/discard", s.discardRun)
 	mux.HandleFunc("GET /api/conversations/{id}/summary", s.getSummary)
 	mux.HandleFunc("POST /api/conversations/{id}/summary", s.refreshSummary)
 }
@@ -114,6 +125,22 @@ func (s *Server) customerMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{"message": msg}
+	// 策略卡流水线：匹配到卡就停在"等业务员填槽位"，不生成通用草稿；没匹配到再走通用起草
+	view, rerr := s.startRun(r.Context(), id)
+	if rerr != nil {
+		log.Printf("card pipeline (conv %d): %v", id, rerr)
+		resp["run_error"] = rerr.Error()
+	}
+	if view != nil {
+		resp["run"] = view
+		if view.Status == "needs_input" {
+			if err := s.store.DiscardDrafts(r.Context(), id); err != nil {
+				log.Printf("discard old drafts (conv %d): %v", id, err)
+			}
+			writeJSON(w, 201, resp)
+			return
+		}
+	}
 	res, derr := s.generateDraft(r.Context(), id)
 	if derr != nil {
 		log.Printf("draft failed (conv %d): %v", id, derr)
@@ -129,6 +156,7 @@ func (s *Server) regenerateDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	_ = s.store.CloseOpenRuns(r.Context(), id) // 业务员选择通用起草，卡片流水线作废
 	res, err := s.generateDraft(r.Context(), id)
 	if err != nil {
 		fail(w, 502, err)

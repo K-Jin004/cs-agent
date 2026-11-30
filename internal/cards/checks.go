@@ -116,7 +116,25 @@ var moneyRe = regexp.MustCompile(`(?i)(?:US\$|USD|RMB|CNY|EUR|€|\$|¥)\s?\d+(?
 
 var unitAfterRe = regexp.MustCompile(`(?i)^\s*(?:/\s*\S|per\s+\w|each\b|a\s+(?:piece|pc|set|pair|kit|unit|machine)\b|每)`)
 
-var discountRe = regexp.MustCompile(`(?i)\d+(?:\.\d+)?\s?%|\d+(?:\.\d+)?\s?percent|(?:discount|off)\s+(?:of\s+)?(?:US\$|USD|\$)?\s?\d+`)
+var percentRe = regexp.MustCompile(`(?i)\d+(?:\.\d+)?\s?(?:%|percent)`)
+
+// discountWordRe 百分比附近有这些词才算折扣（"100% aging test" 不算）。
+var discountWordRe = regexp.MustCompile(`(?i)discount|\boff\b|reduc|rebate|lower|cheaper|price cut|折扣|优惠|让利|降价|便宜`)
+
+// discounts 草稿里的折扣表述：带折扣词的百分比，或 "discount of USD 5" 这类。
+func discounts(draft string) []string {
+	var out []string
+	for _, loc := range percentRe.FindAllStringIndex(draft, -1) {
+		lo, hi := max(0, loc[0]-40), min(len(draft), loc[1]+40)
+		if discountWordRe.MatchString(draft[lo:hi]) {
+			out = append(out, draft[loc[0]:loc[1]])
+		}
+	}
+	out = append(out, discountAmountRe.FindAllString(draft, -1)...)
+	return out
+}
+
+var discountAmountRe = regexp.MustCompile(`(?i)(?:discount|off)\s+(?:of\s+)?(?:US\$|USD|\$)\s?\d+(?:\.\d+)?`)
 
 var dateRe = regexp.MustCompile(`(?i)\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\d{1,2}月\d{1,2}日|\bwithin\s+\d+\s+(?:days?|weeks?)\b|\b\d+\s+(?:working\s+|business\s+)?days?\b`)
 
@@ -143,7 +161,7 @@ func CheckRedLines(c Card, draft, slotText string) (hits []RedLineHit, manual []
 		}
 		if strings.Contains(rl, "折扣") {
 			checked = true
-			for _, m := range discountRe.FindAllString(draft, -1) {
+			for _, m := range discounts(draft) {
 				if !containsAllNumbers(slotText, m) {
 					hits = append(hits, RedLineHit{RedLine: rl, Match: m})
 				}
@@ -163,6 +181,18 @@ func CheckRedLines(c Card, draft, slotText string) (hits []RedLineHit, manual []
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].RedLine < hits[j].RedLine })
 	return hits, manual
+}
+
+// UnsourcedDates 草稿里在 source（槽位 + 对话）中找不到原文的日期/期限表述。
+func UnsourcedDates(draft, source string) []string {
+	src := strings.ToLower(normalize(source))
+	var out []string
+	for _, m := range dateRe.FindAllString(draft, -1) {
+		if !strings.Contains(src, strings.ToLower(normalize(m))) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // containsAllNumbers fragment 里的每个数字都出现在 source 里。
