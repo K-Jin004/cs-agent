@@ -250,7 +250,8 @@ B. 产品事实：型号、规格、瓦数、尺寸、光效、发光角度、�
 
 其他规则：
 1. 使用客户最新来信的语言回复，语气专业、简洁、礼貌。
-2. 只回答客户明确问到的项目，没问的不要列。
+2. 只回答客户明确问到的项目，没问的不要列。【知识库】【历史往来】是检索出来的，可能和客户的问题无关：
+   无关的资料一律忽略，不要提资料里的产品、型号、认证或价格。客户问的不是产品（例如付款、订单、物流问题），就只回应这个问题。
 3. 不要向客户询问【对话摘要】里客户已经提供过的信息（数量、型号、用途、地址等）。
 4. 占位符保持中文，不要翻译；不要用"我们会确认后回复"之类的笼统说法代替占位符。
 5. 只输出回复正文，不要加解释、标题、出处标注或签名。
@@ -281,7 +282,20 @@ Can you quote 500 pcs of model X and tell me its power?
 Thank you for your inquiry about model X.
 - Unit price for 500 pcs: [需业务员确认：500 pcs 单价]
 - Power: [需业务员确认：model X 功率]
-Please let us know if you need any other details.`
+Please let us know if you need any other details.
+
+示例三（资料和问题无关）：
+【知识库】
+[资料1]《Model X 规格书》
+Model X: rated power 18W. Reference price USD 3.2/pc.
+【历史往来】无
+【客户最新来信】
+I placed an order last week but still haven't received the tracking number.
+回复：
+Thank you for your message, and sorry for the wait.
+- Tracking number: [需业务员确认：该客户订单的物流单号]
+Please let us know if you need anything else.
+（客户问的是物流，资料只讲 Model X 的参数和价格，和问题无关，所以完全不提。）`
 
 const maxHistory = 20
 
@@ -361,6 +375,7 @@ func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult,
 	}
 	warnings := draftWarnings(draft.Content, kb)
 	warnings = append(warnings, priceWarnings(draft.Content, sentByAgent(msgs))...)
+	warnings = append(warnings, unaskedModels(draft.Content, sentText(sentMessages(msgs)), kb)...)
 	// 数字来源：本会话全部往来 + 知识库 + 该客户历史（与 AI 帮我写一致）
 	var src strings.Builder
 	for _, m := range msgs {

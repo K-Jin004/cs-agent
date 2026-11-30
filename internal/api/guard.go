@@ -127,3 +127,31 @@ var signaturePlaceholderRe = regexp.MustCompile(`(?m)^[ \t]*\[(?:Your|Sales|Comp
 func stripSignaturePlaceholders(s string) string {
 	return strings.TrimSpace(signaturePlaceholderRe.ReplaceAllString(s, ""))
 }
+
+// modelCodeRe 型号：字母 + 数字，如 DL-6060、WP-36、X200。
+var modelCodeRe = regexp.MustCompile(`\b[A-Z]{1,5}-?\d{2,5}[A-Z]?\b`)
+
+// strongKBDist 与问题足够相关的知识库片段（实测相关问题的最佳命中在 0.23–0.45）。
+const strongKBDist = 0.45
+
+// unaskedModels 草稿（含占位符里的提示）提到的型号，既不在对话里、也不在足够相关的资料里：
+// 通常是模型把只沾边的检索资料当成了答案（例如客户问付款，草稿却讲某型号的认证和价格）。
+func unaskedModels(draft, conversation string, kb []store.KBHit) []string {
+	support := conversation
+	for _, h := range kb {
+		if h.Distance <= strongKBDist {
+			support += "\n" + h.Content
+		}
+	}
+	sup := strings.ToUpper(support)
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range modelCodeRe.FindAllString(draft, -1) {
+		if seen[m] || strings.Contains(sup, m) || strings.Contains(sup, strings.ReplaceAll(m, "-", "")) {
+			continue
+		}
+		seen[m] = true
+		out = append(out, fmt.Sprintf("The draft brings up %s, which the customer never mentioned. The model may have used unrelated knowledge-base material; check that it answers what was asked", m))
+	}
+	return out
+}

@@ -492,7 +492,7 @@ func (s *Server) checkDraft(c cards.Card, out *draftOut, missing []string, slots
 	for _, k := range kb {
 		have[k.ID] = true
 		kbText.WriteString(k.Content + "\n")
-		hits = append(hits, store.KBHit{DocTitle: k.DocTitle, Content: k.Content})
+		hits = append(hits, store.KBHit{DocTitle: k.DocTitle, Content: k.Content, Distance: k.Distance})
 	}
 	for _, id := range out.KBSources {
 		id = strings.TrimSpace(id)
@@ -509,6 +509,7 @@ func (s *Server) checkDraft(c cards.Card, out *draftOut, missing []string, slots
 	meta.ManualRedLines = nonNilStrings(meta.ManualRedLines)
 	w := draftWarnings(out.Draft, hits)
 	w = append(w, priceWarnings(out.Draft, slotText+"\n"+sentByAgent(msgs))...)
+	w = append(w, unaskedModels(out.Draft, slotText+"\n"+sentText(sentMessages(msgs)), hits)...)
 	w = append(w, unsourcedNumbers(out.Draft, slotText+"\n"+kbText.String()+"\n"+sentText(sentMessages(msgs)))...)
 	for _, d := range cards.UnsourcedDates(out.Draft, slotText+"\n"+sentText(sentMessages(msgs))) {
 		w = append(w, fmt.Sprintf("The draft mentions a date or deadline %q that is not in your slots or the conversation. The model may have made it up", d))

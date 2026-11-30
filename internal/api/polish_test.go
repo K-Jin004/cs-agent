@@ -226,6 +226,24 @@ func TestPolishQuery(t *testing.T) {
 	}
 }
 
+func TestUnaskedModels(t *testing.T) {
+	draft := "Regarding the DL-6060 panel light: it is CE certified. The WP-36 is also available."
+	weak := []store.KBHit{{Content: "DL-6060 is certified CE. WP-36: 36W", Distance: 0.54}}
+	if w := unaskedModels(draft, "Customer: Hi, I'm not able to pay the product on website", weak); len(w) != 2 {
+		t.Fatalf("want warnings for DL-6060 and WP-36 (only a weakly related chunk mentions them), got %v", w)
+	}
+	if w := unaskedModels(draft, "Customer: Is the DL-6060 CE certified? What about WP36?", nil); len(w) != 0 {
+		t.Fatalf("models the customer mentioned must not warn, got %v", w)
+	}
+	strong := []store.KBHit{{Content: "WP-36: 36W. WP-48: 48W. Rated IP65.", Distance: 0.30}}
+	if w := unaskedModels("Wattages: WP-36 (36W) and WP-48 (48W), rated IP65.", "Customer: waterproof panels for bathrooms? wattages?", strong); len(w) != 0 {
+		t.Fatalf("models from a closely matching chunk answer the question, got %v", w)
+	}
+	if w := unaskedModels("Price: [需业务员确认：DL-6060 单价（资料：USD 8.2/pc）]", "Customer: I can't pay on your website", weak); len(w) != 1 {
+		t.Fatalf("an off-topic model inside a placeholder hint must warn too, got %v", w)
+	}
+}
+
 func TestDeadlineWarning(t *testing.T) {
 	cases := map[string]bool{
 		"We'll resolve it within 24 hours and your card will work again.": true,
