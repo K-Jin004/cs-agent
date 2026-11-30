@@ -50,6 +50,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/kb/search", s.kbSearchTest)
 	mux.HandleFunc("POST /api/conversations/{id}/compose", s.composeDraft)
 	mux.HandleFunc("GET /api/cards", s.listCards)
+	mux.HandleFunc("POST /api/cards/match", s.matchTest)
 	mux.HandleFunc("GET /api/conversations/{id}/run", s.getOpenRun)
 	mux.HandleFunc("POST /api/runs/{id}/card", s.pickCard)
 	mux.HandleFunc("POST /api/runs/{id}/slots", s.submitSlots)

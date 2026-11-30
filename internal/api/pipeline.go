@@ -729,3 +729,24 @@ func (s *Server) listCards(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"enabled": true, "cards": s.cards.Cards()})
 }
+
+// matchTest POST /api/cards/match {"message": "..."} —— 策略卡页的"匹配测试"，不创建流水线记录。
+func (s *Server) matchTest(w http.ResponseWriter, r *http.Request) {
+	if s.cards == nil {
+		fail(w, 409, errors.New("strategy cards are not loaded"))
+		return
+	}
+	var in struct {
+		Message string `json:"message"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || strings.TrimSpace(in.Message) == "" {
+		fail(w, 400, errors.New("message is required"))
+		return
+	}
+	res, err := s.cards.Match(r.Context(), strings.TrimSpace(in.Message), "")
+	if err != nil {
+		fail(w, 502, err)
+		return
+	}
+	writeJSON(w, 200, res)
+}

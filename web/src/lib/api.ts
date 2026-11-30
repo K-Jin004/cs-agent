@@ -117,6 +117,7 @@ export interface StrategyCard {
   options: string[];
   pitfalls: string[];
   ask_salesperson: string[];
+  evidence: string[];
   confidence: string;
   defaults: string[];
 }
@@ -214,6 +215,7 @@ export const api = {
   customerMessage: (id: number, content: string) =>
     req<Partial<DraftResult> & { message: Message; draft_error?: string; run?: RunView; run_error?: string }>(`/api/conversations/${id}/messages`, 'POST', { content }),
   cards: () => req<{ enabled: boolean; cards: StrategyCard[] }>('/api/cards'),
+  matchCard: (message: string) => req<CardMatch>('/api/cards/match', 'POST', { message }),
   openRun: (convId: number) => req<{ run: RunView | null }>(`/api/conversations/${convId}/run`),
   pickCard: (runId: number, cardId: string) =>
     req<Partial<DraftResult> & { run: RunView; draft_error?: string }>(`/api/runs/${runId}/card`, 'POST', { card_id: cardId }),
