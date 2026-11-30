@@ -41,6 +41,13 @@ func TestCheckPolishRejectsChangedNumber(t *testing.T) {
 	}
 }
 
+func TestCutEchoedSections(t *testing.T) {
+	in := "Dear Ravi,\nPrice is USD 150/set.\n\nBest regards\n\n【必须原样保留】\n- USD 150/set"
+	if got := cutEchoedSections(in); got != "Dear Ravi,\nPrice is USD 150/set.\n\nBest regards" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestRenderArgs(t *testing.T) {
 	got := renderArgs(map[string]string{"q": "{{message}} / {{slot:型号}}", "c": "{{conversation_id}}"},
 		toolEnv{Message: "hello", ConversationID: 7, Slots: map[string]string{"型号": "X-1"}})

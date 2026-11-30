@@ -359,7 +359,7 @@ func (s *Server) draftAndPolish(ctx context.Context, run *store.Run, c cards.Car
 			return err
 		}
 		o := parseDraftOut(text)
-		o.Draft = stripSignaturePlaceholders(stripCitations(strings.TrimSpace(o.Draft)))
+		o.Draft = stripSignaturePlaceholders(stripCitations(cutEchoedSections(o.Draft)))
 		m := cards.MissingFacts(o.Draft, c, slots)
 		if out == nil || len(m) < len(missing) {
 			out, missing = o, m
@@ -563,7 +563,19 @@ func (s *Server) polishCardDraft(ctx context.Context, draft string, c cards.Card
 	if err != nil {
 		return "", err
 	}
-	return stripSignaturePlaceholders(stripCitations(strings.TrimSpace(text))), nil
+	return stripSignaturePlaceholders(stripCitations(cutEchoedSections(text))), nil
+}
+
+// cutEchoedSections 小模型有时把提示里的【…】段落抄到正文末尾，从第一个以【开头的行截断。
+func cutEchoedSections(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		if i > 0 && strings.HasPrefix(strings.TrimSpace(l), "【") {
+			lines = lines[:i]
+			break
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 // checkPolish 润色稿必须保留全部槽位值和数字，不能新增条款、否定或红线；任何一项不过就不采用。

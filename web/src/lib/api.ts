@@ -90,6 +90,99 @@ export interface SummaryResponse {
   new_messages: number;
 }
 
+export interface CardSlot {
+  name: string;
+  type: string;
+  description: string;
+  validation?: string;
+  example?: string;
+  /** 这个槽位的信息通常来自哪里：kb / history；仅作参考，不会自动填入 */
+  suggest_from?: string;
+  verbatim: boolean;
+  /** 迁移时补充的槽位（R2 卡的"业务员的决定"） */
+  system?: boolean;
+}
+
+export interface StrategyCard {
+  id: string;
+  name: string;
+  stage: string;
+  trigger: string[];
+  intent: string[];
+  ai_mode: 'R1' | 'R2' | string;
+  required_slots: CardSlot[];
+  optional_slots: CardSlot[];
+  draft_instructions: string[];
+  red_lines: string[];
+  options: string[];
+  pitfalls: string[];
+  ask_salesperson: string[];
+  confidence: string;
+  defaults: string[];
+}
+
+export interface CardMatch {
+  matched: boolean;
+  card_id?: string;
+  name?: string;
+  score: number;
+  confidence: number;
+  reason: string;
+  candidates: { card_id: string; name: string; score: number }[];
+  llm_ms: number;
+  picked_by_rep?: string;
+}
+
+export interface ToolResult {
+  name: string;
+  args: Record<string, string>;
+  ok: boolean;
+  error?: string;
+  result?: unknown;
+  ms: number;
+}
+
+export interface KBSource { id: string; doc_title: string; content: string; distance: number }
+
+export interface RedLineHit { red_line: string; match: string }
+
+export interface ReplyRun {
+  id: number;
+  conversation_id: number;
+  status: 'needs_input' | 'drafted' | 'no_card' | 'sent' | 'discarded';
+  card_id: string | null;
+  match: CardMatch;
+  tool_results: ToolResult[];
+  slots: Record<string, string>;
+  draft: string;
+  draft_meta: {
+    kb_sources?: string[];
+    kb_unknown?: string[];
+    slots_used?: string[];
+    missing_facts?: string[];
+    red_line_hits?: RedLineHit[];
+    manual_red_lines?: string[];
+    warnings?: string[];
+    attempts?: number;
+  };
+  polished: string;
+  polish_meta: {
+    accepted?: boolean;
+    reason?: string;
+    refs_used?: number;
+  };
+  final: string;
+  updated_at: string;
+  timings: { match_ms?: number; match_llm_ms?: number; tools_ms?: number; draft_llm_ms?: number; draft_attempts?: number; polish_llm_ms?: number };
+}
+
+export interface RunView {
+  status: ReplyRun['status'];
+  run: ReplyRun;
+  card: StrategyCard | null;
+  missing: { slot: string; problem: string }[];
+}
+
 export class ApiError extends Error {
   constructor(message: string, public status: number, public body: Record<string, unknown>) {
     super(message);
@@ -119,7 +212,15 @@ export const api = {
     req<Conversation>('/api/conversations', 'POST', { name, email, language }),
   messages: (id: number) => req<Message[]>(`/api/conversations/${id}/messages`),
   customerMessage: (id: number, content: string) =>
-    req<Partial<DraftResult> & { message: Message; draft_error?: string }>(`/api/conversations/${id}/messages`, 'POST', { content }),
+    req<Partial<DraftResult> & { message: Message; draft_error?: string; run?: RunView; run_error?: string }>(`/api/conversations/${id}/messages`, 'POST', { content }),
+  cards: () => req<{ enabled: boolean; cards: StrategyCard[] }>('/api/cards'),
+  openRun: (convId: number) => req<{ run: RunView | null }>(`/api/conversations/${convId}/run`),
+  pickCard: (runId: number, cardId: string) =>
+    req<Partial<DraftResult> & { run: RunView; draft_error?: string }>(`/api/runs/${runId}/card`, 'POST', { card_id: cardId }),
+  submitSlots: (runId: number, slots: Record<string, string>) => req<RunView>(`/api/runs/${runId}/slots`, 'POST', { slots }),
+  sendRun: (runId: number, content: string, override = false) =>
+    req<{ run: RunView; message: Message }>(`/api/runs/${runId}/send`, 'POST', { content, override_red_lines: override }),
+  discardRun: (runId: number) => req<null>(`/api/runs/${runId}/discard`, 'POST', {}),
   regenerate: (id: number) => req<DraftResult>(`/api/conversations/${id}/draft`, 'POST'),
   compose: (id: number, instruction: string) => req<DraftResult>(`/api/conversations/${id}/compose`, 'POST', { instruction }),
   send: (msgId: number, content: string) => req<Message>(`/api/messages/${msgId}/send`, 'POST', { content }),
