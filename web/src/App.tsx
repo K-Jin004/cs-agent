@@ -4,24 +4,21 @@ import { Icon, type IconName } from './components/ui';
 import { ChatPage } from './pages/chat/ChatPage';
 import { KBPage } from './pages/KBPage';
 import { MemoryPage } from './pages/MemoryPage';
-import { CardsPage } from './pages/CardsPage';
 
-type View = 'chat' | 'cards' | 'memory' | 'kb';
-const VIEWS: View[] = ['chat', 'cards', 'memory', 'kb'];
+type View = 'chat' | 'memory' | 'kb';
 
 const NAV: { id: View; label: string; icon: IconName; hint: string }[] = [
   { id: 'chat', label: 'Conversations', icon: 'chat', hint: 'Customer emails & AI drafts' },
-  { id: 'cards', label: 'Strategy cards', icon: 'layers', hint: 'When and how to reply' },
   { id: 'memory', label: 'Memory', icon: 'memory', hint: 'Saved past Q&A' },
   { id: 'kb', label: 'Knowledge base', icon: 'book', hint: 'Company facts' },
 ];
 
 function initialView(): View {
   const h = window.location.hash.replace('#', '');
-  if ((VIEWS as string[]).includes(h)) return h as View;
+  if (h === 'chat' || h === 'memory' || h === 'kb') return h;
   try {
     const v = localStorage.getItem('view');
-    if (v && (VIEWS as string[]).includes(v)) return v as View;
+    if (v === 'chat' || v === 'memory' || v === 'kb') return v;
   } catch {
     /* 隐私模式等 */
   }
@@ -81,7 +78,6 @@ export function App() {
       </aside>
       <main className="min-w-0 flex-1">
         {view === 'chat' && <ChatPage />}
-        {view === 'cards' && <CardsPage />}
         {view === 'memory' && <MemoryPage />}
         {view === 'kb' && <KBPage />}
       </main>

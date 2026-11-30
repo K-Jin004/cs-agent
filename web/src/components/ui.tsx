@@ -29,7 +29,6 @@ const PATHS = {
   mail: 'M3 6h18v12H3V6zM3 7l9 6 9-6',
   notes: 'M6 3h12v18H6V3zM9 8h6M9 12h6M9 16h3',
   panel: 'M4 4h16v16H4V4zM15 4v16',
-  hand: 'M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3 15.5a1.6 1.6 0 0 1 2.4-2L8 15',
 } as const;
 
 export type IconName = keyof typeof PATHS;

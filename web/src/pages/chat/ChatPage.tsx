@@ -1,16 +1,15 @@
 import { clsx } from 'clsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, fmtTime, LANGUAGES, PLACEHOLDER_RE, type Conversation, type Memory, type Message, type RunView, type Sources, type StrategyCard } from '../../lib/api';
+import { api, ApiError, fmtTime, LANGUAGES, PLACEHOLDER_RE, type Conversation, type Memory, type Message, type Sources } from '../../lib/api';
 import { Avatar, Badge, Drawer, EmptyState, Icon, Spinner, Toggle, useFeedback } from '../../components/ui';
 import { MemoryCard } from '../../components/MemoryCard';
 import { ConversationList } from './ConversationList';
 import { Composer } from './Composer';
 import { DraftPanel, type Busy } from './DraftPanel';
 import { SummaryPanel } from './SummaryPanel';
-import { RunPanel } from './RunPanel';
 
 const BUSY_TEXT: Partial<Record<NonNullable<Busy>, string>> = {
-  customer: 'Matching a strategy card (or drafting a generic reply if none fits)…',
+  customer: 'AI is searching history and documents to draft a reply…',
   regen: 'AI is regenerating the draft…',
   compose: 'AI is drafting from the conversation and documents…',
 };
@@ -47,8 +46,6 @@ export function ChatPage() {
     }
   });
   const [summaryKey, setSummaryKey] = useState(0);
-  const [runView, setRunView] = useState<RunView | null>(null);
-  const [cardList, setCardList] = useState<StrategyCard[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const conv = convs.find((c) => c.id === current) ?? null;
@@ -71,17 +68,12 @@ export function ChatPage() {
     const d = list.find((m) => m.status === 'draft') ?? null;
     setMsgs(list.filter((m) => m.status === 'sent'));
     setDraft(d);
-    api.openRun(id).then((r) => setRunView(r.run)).catch(() => setRunView(null));
     setDraftText(d?.content ?? '');
     setPrePolish(null);
     setPolishRefs(null);
   }, []);
 
   useEffect(() => { loadList(); }, [loadList]);
-
-  useEffect(() => {
-    api.cards().then((r) => setCardList(r.cards)).catch(() => setCardList([]));
-  }, []);
 
   useEffect(() => {
     try {
@@ -99,7 +91,6 @@ export function ChatPage() {
     }
     setMsgs([]);
     setDraft(null);
-    setRunView(null);
     setContactMems(null);
     setMemOpen(false);
     if (current) loadMsgs(current).catch(fail);
@@ -138,10 +129,8 @@ export function ChatPage() {
       const r = await api.customerMessage(current, content);
       await loadMsgs(current);
       loadList();
-      if (r.run) setRunView(r.run);
-      if (r.run?.status === 'needs_input') toast(`Matched card ${r.run.card?.id}: fill in the key facts`, 'info');
-      else if (r.draft_error) toast(`Customer email saved, but drafting failed: ${r.draft_error}`, 'err');
-      if (!r.draft_error && r.draft) applyResult(current, r);
+      if (r.draft_error) toast(`Customer email saved, but drafting failed: ${r.draft_error}`, 'err');
+      else applyResult(current, r);
       return true;
     } catch (e) {
       fail(e);
@@ -350,22 +339,7 @@ export function ChatPage() {
                 </div>
               )}
 
-              {runView && runView.status !== 'no_card' && !(busy && BUSY_TEXT[busy]) && (
-                <RunPanel view={runView} cards={cardList} chatBusy={busy !== null} onChange={setRunView}
-                  onGeneric={() => current && loadMsgs(current)}
-                  onSent={async () => {
-                    if (!current) return;
-                    await loadMsgs(current);
-                    loadList();
-                    setSummaryKey((k) => k + 1);
-                  }} />
-              )}
-
-              {runView?.status === 'no_card' && draft && !(busy && BUSY_TEXT[busy]) && cardList.length > 0 && (
-                <NoCardBar view={runView} cards={cardList} disabled={busy !== null} onPicked={(v) => { setRunView(v); if (current) loadMsgs(current); }} />
-              )}
-
-              {draft && !(runView && runView.status !== 'no_card') && !(busy && BUSY_TEXT[busy]) && (
+              {draft && !(busy && BUSY_TEXT[busy]) && (
                 <DraftPanel text={draftText} setText={setDraftText} edited={edited} sources={sources[conv.id]} busy={busy}
                   canUndo={prePolish !== null} polishRefs={polishRefs} onSend={send} onPolish={polish} onUndo={undoPolish} onRegen={regen} onDiscard={discard} />
               )}
@@ -393,35 +367,6 @@ export function ChatPage() {
           </div>
         )}
       </Drawer>
-    </div>
-  );
-}
-
-function NoCardBar({ view, cards, disabled, onPicked }: { view: RunView; cards: StrategyCard[]; disabled: boolean; onPicked: (v: RunView) => void }) {
-  const { toast } = useFeedback();
-  const [busy, setBusy] = useState(false);
-  const pick = async (id: string) => {
-    if (!id) return;
-    setBusy(true);
-    try {
-      const r = await api.pickCard(view.run.id, id);
-      onPicked(r.run);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'err');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-smoke/60 bg-carbon/60 px-3 py-2 text-xs text-fog">
-      <Icon name="layers" className="h-3.5 w-3.5 text-teal" />
-      <span>No strategy card matched, so this is a generic draft.</span>
-      <span className="text-ash">{view.run.match.reason}</span>
-      <select className="field ml-auto w-auto py-1 text-xs" value="" disabled={disabled || busy} onChange={(e) => pick(e.target.value)}>
-        <option value="">Use a card instead…</option>
-        {cards.map((c) => <option key={c.id} value={c.id}>{c.id} · {c.name}</option>)}
-      </select>
-      {busy && <Spinner className="h-3.5 w-3.5" />}
     </div>
   );
 }
