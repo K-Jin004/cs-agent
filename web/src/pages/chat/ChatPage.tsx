@@ -6,11 +6,12 @@ import { MemoryCard } from '../../components/MemoryCard';
 import { ConversationList } from './ConversationList';
 import { Composer } from './Composer';
 import { DraftPanel, type Busy } from './DraftPanel';
+import { SummaryPanel } from './SummaryPanel';
 
 const BUSY_TEXT: Partial<Record<NonNullable<Busy>, string>> = {
-  customer: 'AI 正在检索历史与资料，起草回复…',
-  regen: 'AI 正在重新生成草稿…',
-  compose: 'AI 正在结合对话、资料和你的语气起草…',
+  customer: 'AI is searching history and documents to draft a reply…',
+  regen: 'AI is regenerating the draft…',
+  compose: 'AI is drafting from the conversation and documents…',
 };
 
 function loadCurrent(): number | null {
@@ -37,6 +38,14 @@ export function ChatPage() {
   const [memOpen, setMemOpen] = useState(false);
   const [contactMems, setContactMems] = useState<Memory[] | null>(null);
   const [remBusy, setRemBusy] = useState(false);
+  const [showSummary, setShowSummary] = useState(() => {
+    try {
+      return localStorage.getItem('summary') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [summaryKey, setSummaryKey] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const conv = convs.find((c) => c.id === current) ?? null;
@@ -68,6 +77,14 @@ export function ChatPage() {
 
   useEffect(() => {
     try {
+      localStorage.setItem('summary', showSummary ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [showSummary]);
+
+  useEffect(() => {
+    try {
       if (current) localStorage.setItem('conv', String(current));
     } catch {
       /* ignore */
@@ -96,7 +113,7 @@ export function ChatPage() {
       const c = await api.createConversation(name, email, language);
       await loadList();
       setCurrent(c.id);
-      toast(`已创建会话：${c.contact_name}`);
+      toast(`Created conversation: ${c.contact_name}`);
     } catch (e) {
       fail(e);
       throw e;
@@ -112,7 +129,7 @@ export function ChatPage() {
       const r = await api.customerMessage(current, content);
       await loadMsgs(current);
       loadList();
-      if (r.draft_error) toast(`客户来信已保存，但草稿生成失败：${r.draft_error}`, 'err');
+      if (r.draft_error) toast(`Customer email saved, but drafting failed: ${r.draft_error}`, 'err');
       else applyResult(current, r);
       return true;
     } catch (e) {
@@ -126,7 +143,7 @@ export function ChatPage() {
 
   const compose = async (instruction: string) => {
     if (!current) return false;
-    if (edited && !(await confirm({ title: '替换当前草稿？', body: '当前草稿已被你修改，AI 起草会替换它，改过的内容会丢失。', okText: '替换', danger: true }))) return false;
+    if (edited && !(await confirm({ title: 'Replace the current draft?', body: 'You have edited the current draft. A new AI draft replaces it and your edits are lost.', okText: 'Replace', danger: true }))) return false;
     setBusy('compose');
     try {
       const r = await api.compose(current, instruction);
@@ -143,7 +160,7 @@ export function ChatPage() {
 
   const regen = async () => {
     if (!current) return;
-    if (edited && !(await confirm({ title: '重新生成草稿？', body: '草稿已被修改，重新生成会丢弃你改过的内容（包括已填的数字）。', okText: '重新生成', danger: true }))) return;
+    if (edited && !(await confirm({ title: 'Regenerate the draft?', body: 'You have edited the draft. Regenerating discards your edits, including numbers you filled in.', okText: 'Regenerate', danger: true }))) return;
     setBusy('regen');
     try {
       const r = await api.regenerate(current);
@@ -162,13 +179,13 @@ export function ChatPage() {
     const nWarn = sources[current]?.warnings.length ?? 0;
     if (left > 0) {
       const ok = await confirm({
-        title: `还有 ${left} 个占位符没填`,
-        body: <>客户会直接看到 <code className="rounded bg-graphite px-1 text-amber">[需业务员确认：…]</code> 这样的文字。确定要这样发送吗？</>,
-        okText: '仍然发送', danger: true,
+        title: `${left} placeholder${left > 1 ? 's' : ''} not filled in`,
+        body: <>The customer will see text like <code className="rounded bg-graphite px-1 text-amber">[需业务员确认：…]</code>. Send anyway?</>,
+        okText: 'Send anyway', danger: true,
       });
       if (!ok) return;
     } else if (nWarn > 0 && !edited) {
-      const ok = await confirm({ title: '草稿有风险提醒', body: `这份草稿有 ${nWarn} 条风险提醒，而且你还没有修改过。确定直接发送吗？`, okText: '直接发送', danger: true });
+      const ok = await confirm({ title: 'The draft has warnings', body: `This draft has ${nWarn} warning${nWarn > 1 ? 's' : ''} and you haven’t edited it. Send it as is?`, okText: 'Send as is', danger: true });
       if (!ok) return;
     }
     setBusy('send');
@@ -181,7 +198,8 @@ export function ChatPage() {
       });
       await loadMsgs(current);
       loadList();
-      toast(conv?.remember ? '已发送，并存入记忆' : '已发送');
+      setSummaryKey((k) => k + 1); // 回复发出后，摘要自动增量更新
+      toast(conv?.remember ? 'Sent and saved to memory' : 'Sent');
     } catch (e) {
       fail(e);
     } finally {
@@ -191,7 +209,7 @@ export function ChatPage() {
 
   const discard = async () => {
     if (!draft || !current) return;
-    if (edited && !(await confirm({ title: '丢弃草稿？', body: '你改过的内容会丢失。', okText: '丢弃', danger: true }))) return;
+    if (edited && !(await confirm({ title: 'Discard the draft?', body: 'Your edits will be lost.', okText: 'Discard', danger: true }))) return;
     setBusy('discard');
     try {
       await api.discard(draft.id);
@@ -212,16 +230,16 @@ export function ChatPage() {
       setDraftText(r.content);
       setPolishRefs(r.references ?? []);
       const n = r.references?.length ?? 0;
-      toast(`已润色${n ? `，参考了 ${n} 条你过去的回答` : '（没有找到类似的历史回答，按通用写法润色）'}；${r.numbers_checked} 个数字核对一致${r.attempts > 1 ? `（第 ${r.attempts} 次通过）` : ''}。请再读一遍后发送。`);
+      toast(`Polished${n ? ` using ${n} of your past replies` : ' (no similar past replies, generic style)'}. ${r.numbers_checked} number${r.numbers_checked === 1 ? '' : 's'} checked${r.attempts > 1 ? ` (passed on attempt ${r.attempts})` : ''}. Read it once more before sending.`);
     } catch (e) {
       if (e instanceof ApiError) {
         const b = e.body as { placeholders?: string[]; missing?: string[]; added?: string[]; added_terms?: string[]; added_denial?: boolean };
         let msg = e.message;
-        if (b.placeholders?.length) msg += '：\n' + b.placeholders.join('\n');
-        if (b.missing?.length) msg += `\n润色后缺少/改动的数字：${b.missing.join(', ')}`;
-        if (b.added?.length) msg += `\n润色后多出的数字：${b.added.join(', ')}`;
-        if (b.added_terms?.length) msg += `\n润色后多出了原稿没有的条款：${b.added_terms.join(', ')}（可能是从过去的回答里搬来的）`;
-        if (b.added_denial) msg += '\n润色后多出了否定说法（例如"我们没有"）';
+        if (b.placeholders?.length) msg += ':\n' + b.placeholders.join('\n');
+        if (b.missing?.length) msg += `\nNumbers missing or changed after polishing: ${b.missing.join(', ')}`;
+        if (b.added?.length) msg += `\nNumbers added by polishing: ${b.added.join(', ')}`;
+        if (b.added_terms?.length) msg += `\nTerms added that the draft didn’t have: ${b.added_terms.join(', ')} (probably copied from a past reply)`;
+        if (b.added_denial) msg += '\nPolishing added a denial (e.g. "we don’t have")';
         toast(msg, 'err');
       } else fail(e);
     } finally {
@@ -233,7 +251,7 @@ export function ChatPage() {
     if (prePolish !== null) setDraftText(prePolish);
     setPrePolish(null);
     setPolishRefs(null);
-    toast('已恢复润色前的内容', 'info');
+    toast('Restored the text from before polishing', 'info');
   };
 
   const toggleRemember = async (on: boolean) => {
@@ -242,7 +260,7 @@ export function ChatPage() {
     try {
       const r = await api.setRemember(current, on);
       await loadList();
-      toast(on ? `已开启「记住这次对话」，新存 ${r.saved} 条记忆` : '已关闭：之后发出的回复不再存为记忆（已存的保留）', on ? 'ok' : 'info');
+      toast(on ? `“Remember this conversation” is on: ${r.saved} new memor${r.saved === 1 ? 'y' : 'ies'}` : 'Off: future replies won’t be saved to memory (existing ones are kept)', on ? 'ok' : 'info');
       if (memOpen) setContactMems(await api.contactMemories(current));
     } catch (e) {
       fail(e);
@@ -263,11 +281,11 @@ export function ChatPage() {
   };
 
   const deleteMemory = async (m: Memory) => {
-    if (!(await confirm({ title: '删除这条记忆？', body: '原始消息不受影响，只是之后起草时不再参考它。', okText: '删除', danger: true }))) return;
+    if (!(await confirm({ title: 'Delete this memory?', body: 'The original messages stay. It just won’t be used for drafting or polishing anymore.', okText: 'Delete', danger: true }))) return;
     try {
       await api.deleteMemory(m.id);
       setContactMems((l) => l?.filter((x) => x.id !== m.id) ?? null);
-      toast('已删除记忆');
+      toast('Memory deleted');
     } catch (e) {
       fail(e);
     }
@@ -281,8 +299,8 @@ export function ChatPage() {
 
       {!conv ? (
         <div className="flex flex-1 items-center justify-center">
-          <EmptyState icon="chat" title={convs.length ? '选择一个会话' : '从新建会话开始'}
-            hint="输入客户来信，AI 参考这个客户的历史往来和知识库起草，关键数据留成占位符给你填；填好后润色，AI 会参考你过去回答类似问题的写法。" />
+          <EmptyState icon="chat" title={convs.length ? 'Pick a conversation' : 'Start with a new conversation'}
+            hint="Enter a customer email. AI drafts a reply from this customer’s history and the knowledge base, leaving key figures as placeholders for you. After you fill them in, polishing follows how you answered similar questions before." />
         </div>
       ) : (
         <section className="flex min-w-0 flex-1 flex-col">
@@ -291,22 +309,25 @@ export function ChatPage() {
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-bone">{conv.contact_name}</div>
               <div className="flex items-center gap-1.5 text-[11px] text-ash">
-                <Icon name="globe" className="h-3 w-3" />{LANGUAGES[conv.language] ?? conv.language} · 会话 #{conv.id}
+                <Icon name="globe" className="h-3 w-3" />{LANGUAGES[conv.language] ?? conv.language} · conversation #{conv.id}
               </div>
             </div>
-            <div className="ml-auto flex items-center gap-4">
-              <span title="打开后，本会话已发出和之后发出的回复会存入记忆：给这个客户起草时保持说法一致；润色任何客户的类似问题时，参考你的语气和回答方式。">
+            <div className="ml-auto flex shrink-0 items-center gap-3">
+              <span title="When on, replies sent in this conversation (past and future) are saved to memory. Drafts for this customer stay consistent with them, and polishing for any customer with a similar question follows your tone and approach.">
                 <Toggle checked={conv.remember} disabled={remBusy} onChange={toggleRemember}
-                  label={<span className="flex items-center gap-1.5 text-xs text-mist">{remBusy && <Spinner className="h-3 w-3" />}记住这次对话</span>} />
+                  label={<span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-mist">{remBusy && <Spinner className="h-3 w-3" />}Remember this conversation</span>} />
               </span>
-              <button className="btn-ghost px-3 py-1.5 text-xs" onClick={openMemories}><Icon name="memory" className="h-3.5 w-3.5" />客户记忆</button>
+              <button className="btn-ghost px-3 py-1.5 text-xs" onClick={openMemories}><Icon name="memory" className="h-3.5 w-3.5" />Customer memory</button>
+              {!showSummary && (
+                <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setShowSummary(true)}><Icon name="notes" className="h-3.5 w-3.5" />Summary</button>
+              )}
             </div>
           </header>
 
           <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-5">
             <div className="mx-auto max-w-3xl space-y-4">
               {!msgs.length && !draft && !busy && (
-                <EmptyState icon="mail" title="还没有往来消息" hint="在下方「模拟客户来信」输入客户的消息，AI 会自动起草回复；也可以直接用「AI 帮我写」主动给客户写信。" />
+                <EmptyState icon="mail" title="No messages yet" hint="Type a customer message under “Simulate customer email” below and AI drafts a reply. Or use “AI write for me” to write to the customer first." />
               )}
               {msgs.map((m) => <Bubble key={m.id} m={m} name={conv.contact_name} />)}
 
@@ -314,7 +335,7 @@ export function ChatPage() {
                 <div className="anim-fade-up panel relative overflow-hidden px-4 py-4">
                   <div className="shimmer absolute inset-0" />
                   <div className="relative flex items-center gap-2.5 text-sm text-lime"><Spinner className="h-4 w-4" />{BUSY_TEXT[busy]}</div>
-                  <p className="relative mt-1.5 text-xs text-ash">本地模型通常需要 20–60 秒。</p>
+                  <p className="relative mt-1.5 text-xs text-ash">The local model usually takes 20–60 seconds.</p>
                 </div>
               )}
 
@@ -329,12 +350,17 @@ export function ChatPage() {
         </section>
       )}
 
-      <Drawer open={memOpen} onClose={() => setMemOpen(false)} title={`${conv?.contact_name ?? ''} 的记忆`}
-        subtitle="这个客户过去会话里记住的问答：起草时用来保持说法一致，润色时用来模仿你的写法（只有打开了「记住这次对话」的会话才会存）。">
+      {conv && showSummary && (
+        <SummaryPanel key={conv.id} convId={conv.id} msgCount={msgs.filter((m) => m.id > 0).length} refreshKey={summaryKey}
+          chatBusy={busy !== null} onClose={() => setShowSummary(false)} />
+      )}
+
+      <Drawer open={memOpen} onClose={() => setMemOpen(false)} title={`Memory: ${conv?.contact_name ?? ''}`}
+        subtitle="Saved Q&A from this customer’s conversations. Drafting uses it to stay consistent, and polishing uses it to match your writing. Only conversations with “Remember this conversation” turned on are saved.">
         {contactMems === null ? (
           <div className="flex justify-center py-10 text-fog"><Spinner /></div>
         ) : !contactMems.length ? (
-          <EmptyState icon="memory" title="这个客户还没有记忆" hint="打开顶部的「记住这次对话」，你发出的回复会存到这里。" />
+          <EmptyState icon="memory" title="No memories for this customer" hint="Turn on “Remember this conversation” at the top and the replies you send are saved here." />
         ) : (
           <div className="space-y-3">
             {contactMems.map((m) => <MemoryCard key={m.id} m={m} onDelete={() => deleteMemory(m)} />)}
@@ -360,8 +386,8 @@ function Bubble({ m, name }: { m: Message; name: string }) {
           {m.content}
         </div>
         <span className="mt-1 flex items-center gap-1.5 px-1 text-[10px] text-ash">
-          {agent ? '我' : '客户'} · {fmtTime(m.created_at)}
-          {agent && <Badge tone="gray" className="py-0 text-[9px]">已发送</Badge>}
+          {agent ? 'Me' : 'Customer'} · {fmtTime(m.created_at)}
+          {agent && <Badge tone="gray" className="py-0 text-[9px]">Sent</Badge>}
         </span>
       </div>
     </div>

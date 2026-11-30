@@ -21,20 +21,32 @@ var negWordRe = regexp.MustCompile(`(?i)\b(not|no|don't|cannot)\b|没有|不`)
 // 替业务员做出的承诺（报价仍有效、保证……）也要提醒。
 var commitmentRe = regexp.MustCompile(`(?i)\b(remains? valid|still valid|is valid (?:until|for)|price remains|we guarantee|guaranteed)\b|报价(?:仍然|依然)?有效|保证`)
 
+// 替业务员承诺期限或结果（"within 24 hours"、"we'll resolve it"、"No further action needed"）：
+// 业务员没答应过的期限和结果，客户会当真。
+var deadlineRe = regexp.MustCompile(`(?i)\bwithin\s+(?:the\s+next\s+)?(?:\d+|an?|one|two|three|few|24|48)\s*(?:-\s*\d+\s*)?(?:business\s+|working\s+)?(?:minutes?|hours?|days?|weeks?)\b` +
+	`|\bby\s+(?:tomorrow|tonight|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:the\s+)?end\s+of\s+(?:the\s+)?(?:day|week|month))\b` +
+	`|\b(?:we|i)(?:'ll|\s+will)\s+(?:resolve|fix|refund|ship|deliver|replace|reimburse|compensate|credit)\b` +
+	`|\b(?:we|i)(?:'ll|\s+will)\s+get\s+back\s+to\s+you\s+(?:within|by|in|tomorrow|today)\b` +
+	`|\bno\s+further\s+action\s+(?:is\s+)?(?:needed|required)\b` +
+	`|\d+\s*(?:个)?(?:小时|天|个工作日)内|(?:明天|今天|本周)(?:内)?(?:发货|回复|解决|处理)|我们会(?:解决|退款|发货|补发|赔偿)`)
+
 // draftWarnings 返回草稿里需要业务员特别核对的句子。
 func draftWarnings(draft string, kb []store.KBHit) []string {
 	var out []string
 	for _, line := range sentences(placeholderRe.ReplaceAllString(draft, "")) {
 		if commitmentRe.MatchString(line) {
-			out = append(out, "草稿替你做了承诺（例如报价仍有效），请确认是否属实："+line)
+			out = append(out, "The draft makes a promise on your behalf (e.g. that a quote is still valid). Confirm it is true: "+line)
+		}
+		if deadlineRe.MatchString(line) {
+			out = append(out, "The draft promises a deadline or outcome on your behalf. Make sure you can keep it: "+line)
 		}
 		if !negationRe.MatchString(line) {
 			continue
 		}
 		if supportedNegation(line, kb) {
-			out = append(out, fmt.Sprintf("草稿否认了产品/能力（知识库里有类似的否定说法，仍请核对）：%s", line))
+			out = append(out, fmt.Sprintf("The draft denies a product or capability (the knowledge base has a similar statement, but please check): %s", line))
 		} else {
-			out = append(out, fmt.Sprintf("草稿否认了产品/能力，但知识库里没有依据，很可能是模型自己推断的，请核对后再发：%s", line))
+			out = append(out, fmt.Sprintf("The draft denies a product or capability with no basis in the knowledge base. The model probably guessed; check before sending: %s", line))
 		}
 	}
 	return out
@@ -91,7 +103,7 @@ func priceWarnings(draft, trusted string) []string {
 		for n := range numbers(m) {
 			if have[n] == 0 && !seen[m] {
 				seen[m] = true
-				out = append(out, fmt.Sprintf("草稿直接写出了价格/折扣「%s」，它不在你的指示或你已发给该客户的消息里（可能来自知识库内部价格表），不能直接报给客户，请改成确认后的价格", strings.TrimSpace(m)))
+				out = append(out, fmt.Sprintf("The draft quotes a price or discount \"%s\" that is not in your instruction or in anything you already sent this customer (it may come from an internal price list). Replace it with a confirmed price", strings.TrimSpace(m)))
 			}
 		}
 	}

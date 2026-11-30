@@ -119,7 +119,7 @@ func (s *Server) polishDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	if ph := placeholderRe.FindAllString(in.Content, -1); len(ph) > 0 {
 		writeJSON(w, 422, polishError{
-			Error:        fmt.Sprintf("还有 %d 处占位符未填写，请先填好再润色", len(ph)),
+			Error:        fmt.Sprintf("%d placeholder(s) still unfilled. Fill them in before polishing", len(ph)),
 			Placeholders: ph,
 		})
 		return
@@ -157,7 +157,7 @@ func (s *Server) polishDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		log.Printf("polish msg %d attempt %d rejected: missing=%v added=%v terms=%v denial=%v", id, attempt, missing, added, terms, denial)
 		last = polishError{
-			Error:       "润色结果与原稿内容不一致，已拒绝替换，原稿保持不变",
+			Error:       "The polished text does not match the original content, so it was rejected. Your draft is unchanged",
 			Missing:     missing,
 			Added:       added,
 			AddedTerms:  terms,

@@ -3,11 +3,14 @@ package store
 import (
 	"context"
 	"embed"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -337,4 +340,40 @@ func (s *Store) ListContactMemories(ctx context.Context, contactID int64) ([]Mem
 func (s *Store) DeleteMemory(ctx context.Context, id int64) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM memories WHERE id=$1`, id)
 	return err
+}
+
+// Summary 会话摘要（content 是 api 层定义的 JSON）。
+type Summary struct {
+	ConversationID int64           `json:"conversation_id"`
+	Content        json.RawMessage `json:"content"`
+	UptoMessageID  int64           `json:"upto_message_id"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+}
+
+// GetSummary 没有摘要时返回 (nil, nil)。
+func (s *Store) GetSummary(ctx context.Context, convID int64) (*Summary, error) {
+	var sm Summary
+	err := s.pool.QueryRow(ctx,
+		`SELECT conversation_id, content, upto_message_id, updated_at FROM conversation_summaries WHERE conversation_id=$1`,
+		convID).Scan(&sm.ConversationID, &sm.Content, &sm.UptoMessageID, &sm.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sm, nil
+}
+
+func (s *Store) SaveSummary(ctx context.Context, convID int64, content []byte, upto int64) (*Summary, error) {
+	var sm Summary
+	err := s.pool.QueryRow(ctx,
+		`INSERT INTO conversation_summaries (conversation_id, content, upto_message_id) VALUES ($1, $2, $3)
+		 ON CONFLICT (conversation_id) DO UPDATE SET content=EXCLUDED.content, upto_message_id=EXCLUDED.upto_message_id, updated_at=now()
+		 RETURNING conversation_id, content, upto_message_id, updated_at`,
+		convID, content, upto).Scan(&sm.ConversationID, &sm.Content, &sm.UptoMessageID, &sm.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &sm, nil
 }

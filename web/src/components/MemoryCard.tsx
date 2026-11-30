@@ -14,10 +14,10 @@ export function MemoryCard({ m, contact, onDelete }: { m: Memory; contact?: { na
               {contact.name}{contact.email && <span className="ml-1.5 font-normal text-ash">{contact.email}</span>}
             </div>
           )}
-          <div className="text-ash">记忆 #{m.id} · 来自会话 #{m.conversation_id} · {fmtDate(m.created_at)}</div>
+          <div className="text-ash">Memory #{m.id} · from conversation #{m.conversation_id} · {fmtDate(m.created_at)}</div>
         </div>
         <button className="btn-quiet px-2 py-1 text-xs opacity-0 transition-opacity hover:text-coral group-hover:opacity-100 focus:opacity-100" onClick={onDelete}>
-          <Icon name="trash" className="h-3.5 w-3.5" />删除
+          <Icon name="trash" className="h-3.5 w-3.5" />Delete
         </button>
       </div>
       <div className="space-y-2">
@@ -29,7 +29,7 @@ export function MemoryCard({ m, contact, onDelete }: { m: Memory; contact?: { na
             <div key={i} className={agent ? 'rounded-lg border border-lime/15 bg-lime/[0.05] px-3 py-2' : 'rounded-lg bg-graphite/60 px-3 py-2'}>
               {label && (
                 <div className={agent ? 'mb-1 text-[11px] font-medium text-lime/80' : 'mb-1 text-[11px] font-medium text-fog'}>
-                  {label[1] === '客户' ? '客户问' : '我们答'} · {label[2]}
+                  {label[1] === '客户' ? 'Customer asked' : 'We replied'} · {label[2]}
                 </div>
               )}
               <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-mist">{body.trim()}</div>

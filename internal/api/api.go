@@ -44,6 +44,8 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/kb/documents/{id}", s.deleteKBDocument)
 	mux.HandleFunc("POST /api/kb/search", s.kbSearchTest)
 	mux.HandleFunc("POST /api/conversations/{id}/compose", s.composeDraft)
+	mux.HandleFunc("GET /api/conversations/{id}/summary", s.getSummary)
+	mux.HandleFunc("POST /api/conversations/{id}/summary", s.refreshSummary)
 }
 
 // ---------- 会话 ----------
@@ -195,6 +197,7 @@ func (s *Server) discardDraft(w http.ResponseWriter, r *http.Request) {
 
 const systemPrompt = `你是外贸业务员的回复助手。为业务员起草对客户最新来信的回复。
 用户消息里可能有这几部分，按参考顺序排列：
+- 【对话摘要】本次往来里客户已经告诉过我们的信息、我们说过的话——客户已经提供过的信息不要再问；
 - 【历史往来】业务员过去实际发给该客户的回复——首要参考，保持前后一致；
 - 【知识库】公司资料——核对产品事实；
 - 【客户最新来信】要回复的内容。
@@ -219,8 +222,9 @@ B. 产品事实：型号、规格、瓦数、尺寸、光效、发光角度、�
 其他规则：
 1. 使用客户最新来信的语言回复，语气专业、简洁、礼貌。
 2. 只回答客户明确问到的项目，没问的不要列。
-3. 占位符保持中文，不要翻译；不要用"我们会确认后回复"之类的笼统说法代替占位符。
-4. 只输出回复正文，不要加解释、标题、出处标注或签名。
+3. 不要向客户询问【对话摘要】里客户已经提供过的信息（数量、型号、用途、地址等）。
+4. 占位符保持中文，不要翻译；不要用"我们会确认后回复"之类的笼统说法代替占位符。
+5. 只输出回复正文，不要加解释、标题、出处标注或签名。
 
 示例一（有资料）：
 【知识库】
@@ -308,7 +312,7 @@ func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult,
 	defer cancel()
 	// 参考资料紧挨着客户来信放在最后一条 user 消息里（小模型对 system 末尾的长文本关注度低）
 	last := &turns[len(turns)-1]
-	last.Content = referenceBlock(kb, mems) + "【客户最新来信】\n" + last.Content
+	last.Content = s.summaryBlock(ctx, convID) + referenceBlock(kb, mems) + "【客户最新来信】\n" + last.Content
 	text, err := s.llm.Complete(cctx, systemPrompt, turns, 1024)
 	if err != nil {
 		return nil, err
@@ -328,6 +332,20 @@ func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult,
 	}
 	warnings := draftWarnings(draft.Content, kb)
 	warnings = append(warnings, priceWarnings(draft.Content, sentByAgent(msgs))...)
+	// 数字来源：本会话全部往来 + 知识库 + 该客户历史（与 AI 帮我写一致）
+	var src strings.Builder
+	for _, m := range msgs {
+		if m.Status == "sent" {
+			src.WriteString(m.Content + "\n")
+		}
+	}
+	for _, h := range kb {
+		src.WriteString(h.Content + "\n")
+	}
+	for _, m := range mems {
+		src.WriteString(m.Content + "\n")
+	}
+	warnings = append(warnings, unsourcedNumbers(draft.Content, src.String())...)
 	if warnings == nil {
 		warnings = []string{}
 	}

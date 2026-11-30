@@ -68,6 +68,28 @@ export interface DraftResult extends Sources {
   draft: Message;
 }
 
+export interface SummaryItem {
+  text: string;
+  /** 条目里有数字在原始消息里找不到 */
+  unverified?: boolean;
+}
+
+export interface ConversationSummary {
+  overview: string;
+  customer: SummaryItem[];
+  needs: SummaryItem[];
+  known: SummaryItem[];
+  we_told: SummaryItem[];
+  open: SummaryItem[];
+}
+
+export interface SummaryResponse {
+  summary: ConversationSummary | null;
+  upto_message_id: number;
+  updated_at: string | null;
+  new_messages: number;
+}
+
 export class ApiError extends Error {
   constructor(message: string, public status: number, public body: Record<string, unknown>) {
     super(message);
@@ -107,6 +129,8 @@ export const api = {
   setRemember: (id: number, remember: boolean) =>
     req<{ remember: boolean; saved: number }>(`/api/conversations/${id}/remember`, 'POST', { remember }),
   contactMemories: (id: number) => req<Memory[]>(`/api/conversations/${id}/memories`),
+  summary: (id: number) => req<SummaryResponse>(`/api/conversations/${id}/summary`),
+  refreshSummary: (id: number, full = false) => req<SummaryResponse>(`/api/conversations/${id}/summary`, 'POST', { full }),
   allMemories: () => req<MemoryRow[]>('/api/memories'),
   deleteMemory: (id: number) => req<null>(`/api/memories/${id}`, 'DELETE'),
   kbDocuments: () => req<KBDocument[]>('/api/kb/documents'),
@@ -118,12 +142,12 @@ export const api = {
 };
 
 export const LANGUAGES: Record<string, string> = {
-  en: '英语',
-  es: '西班牙语',
-  fr: '法语',
-  de: '德语',
-  ru: '俄语',
-  ar: '阿拉伯语',
+  en: 'English',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  ru: 'Russian',
+  ar: 'Arabic',
 };
 
 export function fmtDate(iso: string) {
@@ -135,7 +159,7 @@ export function fmtTime(iso: string) {
   const d = new Date(iso);
   const today = new Date();
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  return d.toDateString() === today.toDateString() ? hm : `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+  return d.toDateString() === today.toDateString() ? hm : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hm}`;
 }
 
 /** 草稿里的占位符，和后端 placeholderRe 一致 */

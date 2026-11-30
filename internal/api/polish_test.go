@@ -59,11 +59,11 @@ func TestDraftWarnings(t *testing.T) {
 		t.Fatalf("want 2 warnings (60x60, 1200x300), got %d: %v", len(w), w)
 	}
 	for _, s := range w {
-		if !strings.Contains(s, "没有依据") {
+		if !strings.Contains(s, "no basis") {
 			t.Errorf("expected unsupported: %s", s)
 		}
 	}
-	if w := draftWarnings("DL-6060 does not have UL or DLC certification.", kb); len(w) != 1 || !strings.Contains(w[0], "有类似") {
+	if w := draftWarnings("DL-6060 does not have UL or DLC certification.", kb); len(w) != 1 || !strings.Contains(w[0], "has a similar") {
 		t.Errorf("expected supported negation warning, got %v", w)
 	}
 }
@@ -106,7 +106,7 @@ func TestStripSignaturePlaceholders(t *testing.T) {
 
 func TestCommitmentWarning(t *testing.T) {
 	w := draftWarnings("Our original quote of USD 8.5/pc remains valid. Logo printing is free.", nil)
-	if len(w) != 1 || !strings.Contains(w[0], "承诺") {
+	if len(w) != 1 || !strings.Contains(w[0], "promise") {
 		t.Fatalf("want 1 commitment warning, got %v", w)
 	}
 }
@@ -223,5 +223,29 @@ func TestPolishQuery(t *testing.T) {
 	}
 	if got := polishQuery(msgs[:2], "d"); got != "d" {
 		t.Fatalf("follow-up should fall back to draft, got %q", got)
+	}
+}
+
+func TestDeadlineWarning(t *testing.T) {
+	cases := map[string]bool{
+		"We'll resolve it within 24 hours and your card will work again.": true,
+		"I'll get back to you within 24 hours with a clear resolution.":   true,
+		"No further action needed on your side.":                          true,
+		"We will ship the samples by Friday.":                             true,
+		"我们会在3个工作日内发货。":                                                   true,
+		"Our lead time is 25 days after deposit.":                         false,
+		"Please let us know if you need any other details.":               false,
+		"The beam angle is 120 degrees.":                                  false,
+	}
+	for in, want := range cases {
+		got := false
+		for _, w := range draftWarnings(in, nil) {
+			if strings.Contains(w, "deadline or outcome") {
+				got = true
+			}
+		}
+		if got != want {
+			t.Errorf("%q: deadline warning = %v, want %v", in, got, want)
+		}
 	}
 }

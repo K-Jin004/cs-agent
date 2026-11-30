@@ -166,11 +166,11 @@ func (s *Server) searchKB(ctx context.Context, query string) ([]store.KBHit, err
 		h.Score = f.Score
 		switch {
 		case inDense[f.ID] && inKW[f.ID]:
-			h.Via = "向量+关键词"
+			h.Via = "vector+keyword"
 		case inKW[f.ID]:
-			h.Via = "关键词"
+			h.Via = "keyword"
 		default:
-			h.Via = "向量"
+			h.Via = "vector"
 		}
 		out = append(out, h)
 		if len(out) == kbTopN {

@@ -56,13 +56,13 @@ export function DraftPanel({ text, setText, edited, sources, busy, canUndo, poli
   return (
     <div className="anim-fade-up panel overflow-hidden border-lime/25">
       <div className="flex flex-wrap items-center gap-2 border-b border-smoke/60 bg-lime/[0.04] px-4 py-2.5">
-        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-lime"><Icon name="sparkle" className="h-4 w-4" />AI 草稿</span>
-        <span className="text-xs text-fog">发送前请核对价格、交期和条款</span>
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-lime"><Icon name="sparkle" className="h-4 w-4" />AI draft</span>
+        <span className="text-xs text-fog">Check prices, lead times and terms before sending</span>
         <span className="ml-auto flex items-center gap-1.5">
-          {edited && <Badge tone="gray">已修改</Badge>}
+          {edited && <Badge tone="gray">Edited</Badge>}
           {placeholders.length > 0
-            ? <Badge tone="amber">待填 {placeholders.length} 项</Badge>
-            : <Badge tone="pulse"><Icon name="check" className="h-3 w-3" />占位符已填完</Badge>}
+            ? <Badge tone="amber">{placeholders.length} to fill in</Badge>
+            : <Badge tone="pulse"><Icon name="check" className="h-3 w-3" />All placeholders filled</Badge>}
         </span>
       </div>
 
@@ -80,7 +80,7 @@ export function DraftPanel({ text, setText, edited, sources, busy, canUndo, poli
 
         {placeholders.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-ash">点击定位并替换：</span>
+            <span className="text-[11px] text-ash">Click to select and replace:</span>
             {placeholders.map((p, i) => (
               <button key={i} onClick={() => jumpTo(p)} title={p}
                 className="max-w-[260px] truncate rounded-md border border-amber/40 bg-amber/10 px-2 py-0.5 text-[11px] text-amber transition-colors hover:bg-amber/20">
@@ -98,20 +98,20 @@ export function DraftPanel({ text, setText, edited, sources, busy, canUndo, poli
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button className="btn-primary" onClick={onSend} disabled={working}>
-            {busy === 'send' ? <Spinner className="h-3.5 w-3.5" /> : <Icon name="send" />}审核并发送
+            {busy === 'send' ? <Spinner className="h-3.5 w-3.5" /> : <Icon name="send" />}Review & send
           </button>
           <button className="btn-ghost" onClick={onPolish} disabled={working || placeholders.length > 0}
-            title={placeholders.length ? '先把所有占位符填好，再让 AI 润色' : '把填好的内容改写成通顺的完整回复；程序会核对数字，不一致就不替换'}>
-            {busy === 'polish' ? <Spinner className="h-3.5 w-3.5" /> : <Icon name="wand" />}按填好的内容润色
+            title={placeholders.length ? 'Fill in every placeholder before polishing' : 'Rewrite the filled-in draft as a smooth, complete reply. Numbers are checked, and nothing is replaced if they change'}>
+            {busy === 'polish' ? <Spinner className="h-3.5 w-3.5" /> : <Icon name="wand" />}Polish filled-in draft
           </button>
           {canUndo && (
-            <button className="btn-quiet" onClick={onUndo} disabled={working}><Icon name="undo" />撤回润色</button>
+            <button className="btn-quiet" onClick={onUndo} disabled={working}><Icon name="undo" />Undo polish</button>
           )}
           <span className="flex-1" />
-          <button className={clsx('btn-quiet')} onClick={onRegen} disabled={working} title="丢弃当前草稿，按对话重新生成">
-            {busy === 'regen' ? <Spinner className="h-3.5 w-3.5" /> : <Icon name="refresh" />}重新生成
+          <button className={clsx('btn-quiet')} onClick={onRegen} disabled={working} title="Discard this draft and generate a new one from the conversation">
+            {busy === 'regen' ? <Spinner className="h-3.5 w-3.5" /> : <Icon name="refresh" />}Regenerate
           </button>
-          <button className="btn-quiet hover:text-coral" onClick={onDiscard} disabled={working}><Icon name="trash" />丢弃</button>
+          <button className="btn-quiet hover:text-coral" onClick={onDiscard} disabled={working}><Icon name="trash" />Discard</button>
         </div>
       </div>
     </div>

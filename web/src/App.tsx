@@ -8,9 +8,9 @@ import { MemoryPage } from './pages/MemoryPage';
 type View = 'chat' | 'memory' | 'kb';
 
 const NAV: { id: View; label: string; icon: IconName; hint: string }[] = [
-  { id: 'chat', label: '会话', icon: 'chat', hint: '客户来信与 AI 草稿' },
-  { id: 'memory', label: '记忆', icon: 'memory', hint: '记住的历史问答' },
-  { id: 'kb', label: '知识库', icon: 'book', hint: '公司事实资料' },
+  { id: 'chat', label: 'Conversations', icon: 'chat', hint: 'Customer emails & AI drafts' },
+  { id: 'memory', label: 'Memory', icon: 'memory', hint: 'Saved past Q&A' },
+  { id: 'kb', label: 'Knowledge base', icon: 'book', hint: 'Company facts' },
 ];
 
 function initialView(): View {
@@ -71,9 +71,9 @@ export function App() {
         </nav>
         <div className="space-y-1 px-5 py-4 text-[10px] leading-relaxed text-ash">
           <div className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-pulse" /> 仅本机运行 · 127.0.0.1
+            <span className="h-1.5 w-1.5 rounded-full bg-pulse" /> Local only · 127.0.0.1
           </div>
-          <div>外贸客服草稿助手</div>
+          <div>Export sales reply drafts</div>
         </div>
       </aside>
       <main className="min-w-0 flex-1">

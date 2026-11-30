@@ -20,28 +20,28 @@ export function ConversationList({ convs, loading, current, onSelect, onCreate }
   }, [convs, q]);
 
   return (
-    <section className="flex w-80 shrink-0 flex-col border-r border-smoke/60 bg-carbon/60">
+    <section className="flex w-72 shrink-0 2xl:w-80 flex-col border-r border-smoke/60 bg-carbon/60">
       <div className="flex h-14 items-center justify-between px-4">
         <h2 className="text-sm font-semibold text-bone">
-          会话 <span className="ml-1 text-xs font-normal text-ash">{convs.length}</span>
+          Conversations <span className="ml-1 text-xs font-normal text-ash">{convs.length}</span>
         </h2>
         <button className="btn-primary px-2.5 py-1.5 text-xs" onClick={() => setOpen(true)}>
-          <Icon name="plus" className="h-3.5 w-3.5" /> 新建
+          <Icon name="plus" className="h-3.5 w-3.5" /> New
         </button>
       </div>
       <div className="px-3 pb-3">
         <div className="relative">
           <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ash" />
-          <input className="field pl-8" placeholder="搜索客户或消息" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="field pl-8" placeholder="Search customers or messages" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-3">
         {loading && !convs.length ? (
           <div className="flex justify-center py-10 text-fog"><Spinner /></div>
         ) : !list.length ? (
-          q ? <p className="py-10 text-center text-xs text-ash">没有匹配的会话</p> : (
-            <EmptyState icon="chat" title="还没有会话" hint="新建一个客户会话，然后在「模拟客户来信」输入客户消息，AI 会起草回复。"
-              action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon name="plus" /> 新建会话</button>} />
+          q ? <p className="py-10 text-center text-xs text-ash">No matching conversations</p> : (
+            <EmptyState icon="chat" title="No conversations yet" hint="Create a customer conversation, then type a customer message under “Simulate customer email” and AI drafts a reply."
+              action={<button className="btn-primary" onClick={() => setOpen(true)}><Icon name="plus" /> New conversation</button>} />
           )
         ) : (
           list.map((c) => (
@@ -52,10 +52,10 @@ export function ConversationList({ convs, loading, current, onSelect, onCreate }
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
                   <span className={clsx('truncate text-[13px] font-medium', c.id === current ? 'text-bone' : 'text-mist')}>{c.contact_name}</span>
-                  {c.remember && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" title="记住这次对话：已开启" />}
+                  {c.remember && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" title="Remember this conversation: on" />}
                   <span className="ml-auto shrink-0 text-[10px] uppercase text-ash">{c.language}</span>
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-ash">{c.last_message || '暂无消息'}</span>
+                <span className="mt-0.5 block truncate text-xs text-ash">{c.last_message || 'No messages yet'}</span>
               </span>
             </button>
           ))
@@ -86,22 +86,22 @@ function NewConversationModal({ open, onClose, onCreate }: { open: boolean; onCl
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="新建会话"
+    <Modal open={open} onClose={onClose} title="New conversation"
       footer={<>
-        <button className="btn-ghost" onClick={onClose}>取消</button>
-        <button className="btn-primary" disabled={!name.trim() || busy} onClick={submit}>{busy && <Spinner className="h-3.5 w-3.5" />}创建</button>
+        <button className="btn-ghost" onClick={onClose}>Cancel</button>
+        <button className="btn-primary" disabled={!name.trim() || busy} onClick={submit}>{busy && <Spinner className="h-3.5 w-3.5" />}Create</button>
       </>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div>
-          <label className="field-label">客户名称 *</label>
-          <input className="field" autoFocus placeholder="例如 John (ACME Ltd)" value={name} onChange={(e) => setName(e.target.value)} />
+          <label className="field-label">Customer name *</label>
+          <input className="field" autoFocus placeholder="e.g. John (ACME Ltd)" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="field-label">客户邮箱</label>
-          <input className="field" type="email" placeholder="可选：同一邮箱会识别为同一客户，共享历史往来" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label className="field-label">Customer email</label>
+          <input className="field" type="email" placeholder="Optional: the same email is treated as the same customer and shares history" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div>
-          <label className="field-label">回复语言</label>
+          <label className="field-label">Reply language</label>
           <div className="flex flex-wrap gap-2">
             {Object.entries(LANGUAGES).map(([k, v]) => (
               <button type="button" key={k} onClick={() => setLang(k)}

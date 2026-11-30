@@ -21,7 +21,7 @@ import (
 
 const composePrompt = `你是外贸业务员的写信助手。业务员现在要主动给客户发一封邮件（客户不一定有新来信）。
 用户消息里有：【业务员的指示】【对话记录】【历史往来】（与该客户的过往回复）、
-【知识库】（公司资料，核对产品事实）、【我的语气示例】。
+【知识库】（公司资料，核对产品事实）、【我的语气示例】，可能还有【对话摘要】（客户已经提供过的信息，不要再问客户）。
 参考顺序：业务员的指示 > 对话记录 > 历史往来 > 知识库。
 
 最重要：【业务员的指示】优先于一切资料。业务员说的就是事实，知识库没提到的以业务员为准；
@@ -141,6 +141,7 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 	var b strings.Builder
 	fmt.Fprintf(&b, "【业务员的指示】\n%s\n\n", instruction)
 	b.WriteString(transcript)
+	b.WriteString(s.summaryBlock(ctx, convID))
 	b.WriteString(situationBlock(sent))
 	b.WriteString(referenceBlock(kbForModel, mems))
 	b.WriteString("【我的语气示例】（只学语气，不用内容）\n")
@@ -200,7 +201,7 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 		warnings = dropNegationWarnings(warnings)
 	}
 	if contradiction {
-		warnings = append([]string{"草稿和你的指示意思相反（你说的是肯定，草稿在否认），已自动重写一次仍未纠正，请手动修改"}, warnings...)
+		warnings = append([]string{"The draft contradicts your instruction (you said yes, the draft says no). One automatic rewrite did not fix it; please edit it by hand"}, warnings...)
 	}
 	warnings = append(warnings, priceWarnings(text, instruction+"\n"+sentByAgent(sent))...)
 	warnings = append(warnings, unsourcedNumbers(text, src.String())...)
@@ -295,7 +296,7 @@ func unsourcedNumbers(draft, sources string) []string {
 		return nil
 	}
 	sort.Strings(missing)
-	return []string{fmt.Sprintf("草稿里有来源中找不到的数字：%s，可能是模型编的，请核对", strings.Join(missing, ", "))}
+	return []string{fmt.Sprintf("The draft has numbers not found in any source: %s. The model may have made them up; please check", strings.Join(missing, ", "))}
 }
 
 // affirmativeRe 简短的肯定答复："Yes"、"Sure, we can"、"可以"、"有的" 等。
@@ -344,7 +345,7 @@ func editRatio(original, final string) float64 {
 func dropNegationWarnings(ws []string) []string {
 	var out []string
 	for _, w := range ws {
-		if !strings.HasPrefix(w, "草稿否认了产品/能力") {
+		if !strings.HasPrefix(w, "The draft denies a product or capability") {
 			out = append(out, w)
 		}
 	}

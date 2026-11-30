@@ -27,6 +27,8 @@ const PATHS = {
   chevron: 'M9 6l6 6-6 6',
   layers: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
   mail: 'M3 6h18v12H3V6zM3 7l9 6 9-6',
+  notes: 'M6 3h12v18H6V3zM9 8h6M9 12h6M9 16h3',
+  panel: 'M4 4h16v16H4V4zM15 4v16',
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -43,7 +45,7 @@ export function Icon({ name, className }: { name: IconName; className?: string }
 /* ---------------- 小部件 ---------------- */
 
 export function Spinner({ className }: { className?: string }) {
-  return <span className={clsx('inline-block animate-spin rounded-full border-2 border-current border-t-transparent', className ?? 'h-4 w-4')} aria-label="加载中" />;
+  return <span className={clsx('inline-block animate-spin rounded-full border-2 border-current border-t-transparent', className ?? 'h-4 w-4')} aria-label="Loading" />;
 }
 
 type Tone = 'lime' | 'teal' | 'coral' | 'amber' | 'pulse' | 'violet' | 'gray';
@@ -140,7 +142,7 @@ function ModalInner({ onClose, title, children, footer, width }: { onClose: () =
       <div className={clsx('anim-pop panel flex max-h-[90vh] w-full flex-col shadow-2xl shadow-black/50', width)} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-smoke/60 px-5 py-3.5">
           <h2 className="text-[15px] font-semibold text-bone">{title}</h2>
-          <button className="btn-quiet -mr-2 px-2" onClick={onClose} aria-label="关闭"><Icon name="x" /></button>
+          <button className="btn-quiet -mr-2 px-2" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-smoke/60 px-5 py-3">{footer}</div>}
@@ -164,7 +166,7 @@ function DrawerInner({ onClose, title, subtitle, children }: { onClose: () => vo
             <h2 className="text-[15px] font-semibold text-bone">{title}</h2>
             {subtitle && <p className="mt-1 text-xs text-fog">{subtitle}</p>}
           </div>
-          <button className="btn-quiet -mr-2 px-2" onClick={onClose} aria-label="关闭"><Icon name="x" /></button>
+          <button className="btn-quiet -mr-2 px-2" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
       </aside>
@@ -219,15 +221,15 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             <Icon name={t.kind === 'ok' ? 'check' : t.kind === 'err' ? 'warn' : 'info'}
               className={clsx('mt-0.5 h-4 w-4', t.kind === 'ok' && 'text-pulse', t.kind === 'err' && 'text-coral', t.kind === 'info' && 'text-teal')} />
             <span className="flex-1 whitespace-pre-wrap text-mist">{t.text}</span>
-            <button className="text-ash hover:text-bone" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} aria-label="关闭"><Icon name="x" className="h-3.5 w-3.5" /></button>
+            <button className="text-ash hover:text-bone" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} aria-label="Close"><Icon name="x" className="h-3.5 w-3.5" /></button>
           </div>
         ))}
       </div>
       <Modal open={!!pending} onClose={() => close(false)} title={pending?.title ?? ''} width="max-w-md"
         footer={<>
-          <button className="btn-ghost" onClick={() => close(false)}>取消</button>
+          <button className="btn-ghost" onClick={() => close(false)}>Cancel</button>
           <button className={pending?.danger ? 'btn bg-coral font-semibold text-white hover:brightness-110' : 'btn-primary'} onClick={() => close(true)} autoFocus>
-            {pending?.okText ?? '确定'}
+            {pending?.okText ?? 'OK'}
           </button>
         </>}>
         <div className="text-sm leading-relaxed text-mist">{pending?.body}</div>

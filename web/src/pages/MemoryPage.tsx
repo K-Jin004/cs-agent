@@ -38,11 +38,11 @@ export function MemoryPage() {
   }, [mems, filter, q]);
 
   const del = async (m: MemoryRow) => {
-    if (!(await confirm({ title: '删除这条记忆？', body: '原始消息不受影响，只是之后起草时不再参考它。', okText: '删除', danger: true }))) return;
+    if (!(await confirm({ title: 'Delete this memory?', body: 'The original messages stay. It just won’t be used for drafting or polishing anymore.', okText: 'Delete', danger: true }))) return;
     try {
       await api.deleteMemory(m.id);
       setMems((l) => l?.filter((x) => x.id !== m.id) ?? null);
-      toast('已删除记忆');
+      toast('Memory deleted');
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'err');
     }
@@ -51,21 +51,21 @@ export function MemoryPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-8 py-8">
-        <PageHeader title="长期记忆"
-          desc="选定会话里你发出的问答会转成向量。起草时只参考这个客户自己的历史往来（保持说法一致）；润色时在全部记忆里找类似问题，学你的语气和回答方式——其他客户的价格、百分比和名字会先隐藏，内容不会被搬进新邮件。"
-          action={<button className="btn-primary" onClick={() => setPickOpen(true)}><Icon name="plus" />记住一次对话</button>} />
+        <PageHeader title="Long-term memory"
+          desc="Replies you send in remembered conversations are embedded as vectors. Drafting only uses this customer’s own history (to stay consistent). Polishing searches all memories for similar questions to learn your tone and how you answer. Other customers’ prices, percentages and names are hidden first, and their content is never copied into a new email."
+          action={<button className="btn-primary" onClick={() => setPickOpen(true)}><Icon name="plus" />Remember a conversation</button>} />
 
         <div className="mb-6 grid grid-cols-3 gap-3">
-          <Stat label="记忆条数" value={mems?.length ?? '—'} />
-          <Stat label="涉及客户" value={mems ? contacts.length : '—'} />
-          <Stat label="检索方式" value="bge-m3 向量" small />
+          <Stat label="Memories" value={mems?.length ?? '—'} />
+          <Stat label="Customers" value={mems ? contacts.length : '—'} />
+          <Stat label="Retrieval" value="bge-m3 vectors" small />
         </div>
 
         <div className="flex gap-6">
           <aside className="w-56 shrink-0">
-            <div className="section-title mb-2 px-2">按客户筛选</div>
+            <div className="section-title mb-2 px-2">Filter by customer</div>
             <div className="space-y-0.5">
-              <FilterItem active={filter === null} onClick={() => setFilter(null)} label="全部客户" n={mems?.length ?? 0} />
+              <FilterItem active={filter === null} onClick={() => setFilter(null)} label="All customers" n={mems?.length ?? 0} />
               {contacts.map(([id, c]) => (
                 <FilterItem key={id} active={filter === id} onClick={() => setFilter(id)} label={c.name} n={c.n} avatar />
               ))}
@@ -75,13 +75,13 @@ export function MemoryPage() {
           <div className="min-w-0 flex-1">
             <div className="relative mb-4">
               <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ash" />
-              <input className="field pl-8" placeholder="在记忆内容里搜索" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input className="field pl-8" placeholder="Search memory content" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             {mems === null ? (
               <div className="flex justify-center py-16 text-fog"><Spinner /></div>
             ) : !list.length ? (
-              <EmptyState icon="memory" title={mems.length ? '没有匹配的记忆' : '暂无长期记忆'}
-                hint={mems.length ? undefined : '点右上角「记住一次对话」，或在会话页打开「记住这次对话」。'} />
+              <EmptyState icon="memory" title={mems.length ? 'No matching memories' : 'No memories yet'}
+                hint={mems.length ? undefined : 'Click “Remember a conversation” at the top right, or turn on “Remember this conversation” in a chat.'} />
             ) : (
               <div className="space-y-3">
                 {list.map((m) => (
@@ -136,7 +136,7 @@ function RememberModal({ open, onClose, onDone }: { open: boolean; onClose: () =
     setBusy(true);
     try {
       const r = await api.setRemember(sel, true);
-      toast(`已记住会话 #${sel}：新存 ${r.saved} 条记忆${r.saved === 0 ? '（该会话还没有你发出的回复，或已全部存过）' : ''}`);
+      toast(`Remembered conversation #${sel}: ${r.saved} new memor${r.saved === 1 ? 'y' : 'ies'}${r.saved === 0 ? ' (it has no sent replies yet, or they were already saved)' : ''}`);
       onDone();
       onClose();
     } catch (e) {
@@ -147,16 +147,16 @@ function RememberModal({ open, onClose, onDone }: { open: boolean; onClose: () =
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="记住一次对话" width="max-w-xl"
+    <Modal open={open} onClose={onClose} title="Remember a conversation" width="max-w-xl"
       footer={<>
-        <button className="btn-ghost" onClick={onClose}>取消</button>
-        <button className="btn-primary" disabled={!sel || busy} onClick={go}>{busy && <Spinner className="h-3.5 w-3.5" />}记住</button>
+        <button className="btn-ghost" onClick={onClose}>Cancel</button>
+        <button className="btn-primary" disabled={!sel || busy} onClick={go}>{busy && <Spinner className="h-3.5 w-3.5" />}Remember</button>
       </>}>
-      <p className="mb-3 text-xs leading-relaxed text-fog">会把该会话中你已发出的回复（连同对应的客户来信）存为记忆，并对之后发出的回复持续生效。</p>
+      <p className="mb-3 text-xs leading-relaxed text-fog">Saves the replies you already sent in this conversation (with the customer emails they answer) as memories, and keeps saving future replies.</p>
       {convs === null ? (
         <div className="flex justify-center py-8 text-fog"><Spinner /></div>
       ) : !convs.length ? (
-        <p className="py-6 text-center text-sm text-ash">还没有会话</p>
+        <p className="py-6 text-center text-sm text-ash">No conversations yet</p>
       ) : (
         <div className="max-h-80 space-y-1 overflow-y-auto">
           {convs.map((c) => (
@@ -167,9 +167,9 @@ function RememberModal({ open, onClose, onDone }: { open: boolean; onClose: () =
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 text-[13px] text-mist">
                   #{c.id} {c.contact_name}
-                  {c.remember && <Badge tone="lime">已在记忆中</Badge>}
+                  {c.remember && <Badge tone="lime">Remembered</Badge>}
                 </span>
-                <span className="block truncate text-xs text-ash">{c.last_message || '暂无消息'}</span>
+                <span className="block truncate text-xs text-ash">{c.last_message || 'No messages yet'}</span>
               </span>
             </button>
           ))}

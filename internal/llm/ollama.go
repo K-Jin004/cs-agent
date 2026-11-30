@@ -33,6 +33,7 @@ type ollamaRequest struct {
 	Messages []Turn         `json:"messages"`
 	Stream   bool           `json:"stream"`
 	Options  map[string]any `json:"options,omitempty"`
+	Format   string         `json:"format,omitempty"`
 }
 
 type ollamaResponse struct {
@@ -43,6 +44,15 @@ type ollamaResponse struct {
 }
 
 func (o *Ollama) Complete(ctx context.Context, system string, turns []Turn, maxTokens int) (string, error) {
+	return o.complete(ctx, system, turns, maxTokens, "")
+}
+
+// CompleteJSON 让 Ollama 约束解码为合法 JSON。
+func (o *Ollama) CompleteJSON(ctx context.Context, system string, turns []Turn, maxTokens int) (string, error) {
+	return o.complete(ctx, system, turns, maxTokens, "json")
+}
+
+func (o *Ollama) complete(ctx context.Context, system string, turns []Turn, maxTokens int, format string) (string, error) {
 	msgs := make([]Turn, 0, len(turns)+1)
 	if system != "" {
 		msgs = append(msgs, Turn{Role: "system", Content: system})
@@ -54,6 +64,7 @@ func (o *Ollama) Complete(ctx context.Context, system string, turns []Turn, maxT
 		Messages: msgs,
 		Stream:   false,
 		Options:  map[string]any{"num_predict": maxTokens, "temperature": 0.3},
+		Format:   format,
 	})
 	if err != nil {
 		return "", err
