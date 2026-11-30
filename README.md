@@ -61,6 +61,26 @@ The UI is a React + TypeScript + Tailwind app in `web/`. Its production build (`
 
 ## Features
 
+**Strategy-card pipeline** — When strategy cards are present in `data/strategy-cards.jsonl`, each customer message goes through:
+
+1. **Match a card.** Vector top-3 over the card triggers (bge-m3), then the LLM confirms one or says none. If similarity is below 0.40 or LLM confidence is below 0.5, there is no match: the generic draft runs, and the rep can pick a card by hand. The panel shows the card, similarity, confidence and reason, and the rep can change the card.
+2. **Run the card's tools** in declared order: `kb_search` and `customer_history`. `order_status` and `exchange_rate` are TODO stubs.
+3. **Required slots.** Prices, quantities, terms and so on are typed by the rep only; the AI never fills them. Until every slot is filled, the API returns `status: "needs_input"` with the missing list. R2 cards ("AI lists options, rep decides") add a required *decision* slot.
+4. **Draft** from the card's instructions and red lines, the slots (as fixed facts), knowledge-base snippets (cited by id; prices masked) and the conversation.
+   - Slot values must appear word for word; one retry if they don't.
+   - Rule-checkable red lines are flagged; the rest become a manual checklist.
+   - Unsourced numbers, dates and price leaks get warnings.
+5. **Polish** in the rep's style, using recent sent replies and this customer's history. The polish is discarded, and the draft kept, if it drops a slot value, changes a number, adds a term or denial, or adds a red-line phrase.
+6. **The rep edits and confirms send.** Send is a stub: the reply is recorded in the conversation, nothing is emailed. It is refused when the reply crosses a checkable red line, unless the rep overrides.
+7. **Storage:** `reply_runs` keeps the card, match, tool results, slots, draft, polished version, final text and per-step LLM timings.
+
+Card data lives only in `data/`, which is gitignored because the cards contain real prices. It is migrated from v0.1 to v0.2 at startup (`internal/cards`). Fields that v0.1 lacks (tools, kb_queries, escalate_when, slot types) get defaults listed in each card's `defaults`.
+
+Slot types and validation come only from `data/strategy-cards.slot-suggestions.jsonl` entries marked `"approved": true`.
+
+`go run ./cmd/evalcards` measures matching accuracy on `data/eval/card-match.jsonl`: 10 real customer messages, with expected cards taken from each card's `evidence`. Result: 8/10 top-1, and the expected card was in the top 3 for 9/10.
+
+
 **Reply drafts** — Built from the last 20 messages of the conversation plus two references:
 1. **History with this customer** — remembered Q&A from this customer's past conversations, so answers stay consistent.
 2. **Knowledge base** — company reference material for product facts.
@@ -100,7 +120,9 @@ Citation markers, signature placeholders and template tokens are stripped automa
     web                 React + TypeScript + Tailwind frontend (Vite)
     internal/store      Postgres access + migration SQL
     internal/llm        Ollama / Claude chat clients, Ollama embeddings (stdlib only)
-    internal/api        HTTP API: drafts, compose, summary, memory, knowledge base, polish, safety checks
+    internal/api        HTTP API: card pipeline + tools, drafts, compose, summary, memory, knowledge base, polish, safety checks
+    internal/cards      strategy cards: v0.1→v0.2 migration, matching, slot gate, red lines, fact checks
+    cmd/evalcards       card-matching eval on data/eval
     internal/rag        knowledge base chunking + RRF fusion
 
 ## Tests
@@ -108,6 +130,10 @@ Citation markers, signature placeholders and template tokens are stripped automa
     go test ./internal/...
 
 ## Known limitations
+
+- Strategy cards were written for industrial parts (joysticks, gearboxes), but the sample knowledge base is about LED panels, so card drafts sometimes mention unrelated LED products.
+- The first draft attempt almost always rewords a slot value, so a second attempt runs (about +3s).
+- Most red lines need human judgment and are only shown as a checklist.
 
 - Chinese keyword search is weak (Postgres `simple` parser); dense retrieval still works.
 - Safety checks cover English and Chinese only.
