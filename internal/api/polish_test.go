@@ -226,6 +226,23 @@ func TestPolishQuery(t *testing.T) {
 	}
 }
 
+func TestDeadlineSupportedByKB(t *testing.T) {
+	line := "Please report defects within 30 days after receiving the goods."
+	kb := []store.KBHit{{Content: "Please report defects within 30 days after receiving the goods, with photos."}}
+	for _, w := range draftWarnings(line, kb) {
+		if strings.Contains(w, "deadline or outcome") {
+			t.Fatalf("a policy copied from the knowledge base is not a new promise: %v", w)
+		}
+	}
+	found := false
+	for _, w := range draftWarnings("We will send replacements within 3 days.", kb) {
+		found = found || strings.Contains(w, "deadline or outcome")
+	}
+	if !found {
+		t.Fatal("a deadline the knowledge base doesn't state must still warn")
+	}
+}
+
 func TestUnaskedModels(t *testing.T) {
 	draft := "Regarding the DL-6060 panel light: it is CE certified. The WP-36 is also available."
 	weak := []store.KBHit{{Content: "DL-6060 is certified CE. WP-36: 36W", Distance: 0.54}}

@@ -37,7 +37,7 @@ func draftWarnings(draft string, kb []store.KBHit) []string {
 		if commitmentRe.MatchString(line) {
 			out = append(out, "The draft makes a promise on your behalf (e.g. that a quote is still valid). Confirm it is true: "+line)
 		}
-		if deadlineRe.MatchString(line) {
+		if m := deadlineRe.FindString(line); m != "" && !kbSays(kb, m) {
 			out = append(out, "The draft promises a deadline or outcome on your behalf. Make sure you can keep it: "+line)
 		}
 		if !negationRe.MatchString(line) {
@@ -154,4 +154,15 @@ func unaskedModels(draft, conversation string, kb []store.KBHit) []string {
 		out = append(out, fmt.Sprintf("The draft brings up %s, which the customer never mentioned. The model may have used unrelated knowledge-base material; check that it answers what was asked", m))
 	}
 	return out
+}
+
+// kbSays 知识库里原样写着这个说法（例如通用政策"within 30 days"），草稿照搬它就不算替业务员新做的承诺。
+func kbSays(kb []store.KBHit, phrase string) bool {
+	p := strings.ToLower(strings.Join(strings.Fields(phrase), " "))
+	for _, h := range kb {
+		if strings.Contains(strings.ToLower(strings.Join(strings.Fields(h.Content), " ")), p) {
+			return true
+		}
+	}
+	return false
 }
