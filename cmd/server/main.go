@@ -14,8 +14,8 @@ import (
 	"cs-agent/internal/store"
 )
 
-// 前端：web/（React + Vite）构建到 cmd/server/web/dist，再打包进二进制。
-// 改前端后在 web/ 下运行 npm run build。
+// Frontend: web/ (React + Vite) is built into cmd/server/web/dist and then packaged into the binary.
+// After changing the frontend, run npm run build in web/.
 //
 //go:embed all:web/dist
 var webDist embed.FS
@@ -27,7 +27,7 @@ func env(key, def string) string {
 	return def
 }
 
-// newLLM 按 LLM_PROVIDER 选择模型提供方，默认本地 Ollama。
+// newLLM picks the model provider from LLM_PROVIDER, defaulting to local Ollama.
 func newLLM() llm.Completer {
 	switch env("LLM_PROVIDER", "ollama") {
 	case "claude":

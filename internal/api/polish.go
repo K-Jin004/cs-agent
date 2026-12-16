@@ -17,43 +17,72 @@ import (
 	"cs-agent/internal/store"
 )
 
-// 业务员把占位符填好后，"润色"把条目式草稿改写成通顺的完整回复。
-// 安全措施不靠模型自觉：
-//   1. 还有未填的占位符 → 拒绝润色；
-//   2. 用代码比对润色前后的数字集合，有缺失/改动/新增 → 自动重试一次，仍不一致则拒绝并返回差异。
+// Once the salesperson has filled in the placeholders, "polish" rewrites the itemized draft into a fluent, complete reply.
+// Safety does not rely on the model behaving:
+//   1. placeholders still unfilled -> refuse to polish;
+//   2. compare the number sets before and after in code; if any is missing, changed or added -> retry once automatically, and if it still differs, refuse and return the difference.
 
-const polishPrompt = `你是外贸邮件润色助手。【要润色的回复稿】是业务员已经确认过内容的回复，请把它改写成通顺、自然的邮件正文，并且写得像这位业务员本人。
+const polishPrompt = `You are an email polishing assistant for a B2B salesperson. The ## Draft to polish is a reply whose content the salesperson has already confirmed.
+It often contains the salesperson's own shorthand notes typed in a hurry: fragments, abbreviations and missing words (for example "10% off if more than 60pcs", "lead time 4wks after deposit", "pls send PO").
+Turn it into the body of a fluent, natural email in two steps:
 
-用户消息里可能有【我过去的回答】：业务员以前遇到类似问题时实际发出的回复。用它学习这位业务员的写法：
-称呼和开头结尾的习惯、句子长短、语气（正式还是随和）、回答问题的顺序和组织方式。
-【我过去的回答】只学写法：里面的事实、数字、价格、条款、承诺、产品信息一律不能搬进这封邮件。
-没有【我过去的回答】时，按专业、简洁的外贸邮件写。
+Step 1. Make every line a complete sentence addressed to the customer. Expand shorthand into normal words (pls -> please, wks -> weeks, w/ -> with, asap -> as soon as possible, qty -> quantity),
+add the missing subject and verb, and keep exactly the same meaning: the same numbers, the same units, the same conditions.
+Step 2. Make it sound like this salesperson. The user message may contain ## My past replies: replies the salesperson actually sent before.
+Copy their greeting and closing habits, sentence length, tone (formal or relaxed) and how they organize an answer.
+Learn only the writing style from ## My past replies: facts, numbers, prices, terms, commitments and product information in them must never be carried into this email.
+When there are no past replies, write a professional, concise business email.
 
-规则：
-1. 使用与原稿相同的语言。
-2. 原稿里的每一个数字、单位、币种、型号、产品名、条款都必须原样保留，一个字符都不能改（例如 8.5 不能写成 8.50，2000 不能写成 2,000 或 two thousand）。
-3. 不能增加原稿没有的任何信息、数字、承诺或产品细节；也不能删掉原稿里的任何信息。
-4. 可以把条目改写成段落；项目较多时也可以保留条目，但语句要完整自然。
-5. 不要加原稿没有的否定说法（例如"我们没有/不能"），也不要加原稿没有的条款（保修、免费、起订量、付款、交期等）。
-6. 不要用 markdown 加粗，不要用 "I hope this message finds you well" 之类的套话。
-7. 只输出改写后的正文，不要加解释、标题、出处或签名。`
+Rules:
+1. Use the same language as the draft.
+2. Keep every number with the same value and the same unit or currency (8.5 stays 8.5, not 8.50; 2000 stays 2000, not 2,000 or "two thousand"; USD 85 stays USD 85). Only spacing and spelled-out units may change: "60pcs" may become "60 pcs" or "60 pieces", "4wks" may become "4 weeks".
+3. Keep every condition exactly: "more than 60" must not become "60 or more" or "at least 60"; "up to" must not become "at least"; "if" must not be dropped.
+   When the draft gives only a quantity ("if 60 pcs", "60pcs 10% off"), do not add "or more", "at least", "above" or "minimum": write it neutrally, e.g. "if you order 60 pcs" or "for an order of 60 pcs".
+4. Do not add any information, number, commitment or product detail that is not in the draft, and do not remove any information from it. Model numbers and product names stay exactly as written.
+5. Write paragraphs of normal sentences. Keep a list only when there are four or more separate items, and then every item must still be a complete sentence.
+6. Do not add denials the draft does not have (for example "we do not have / we cannot"), and do not add terms the draft does not have (warranty, free of charge, MOQ, payment, lead time, etc.).
+7. Do not use markdown bold, and avoid stock phrases such as "I hope this message finds you well".
+8. Output only the rewritten body: no explanation, heading, source note or signature.
+
+Example:
+## Draft to polish
+Thank you for your message.
+- Price: USD 85/pc
+- Discount: 10% off if more than 60pcs
+- lead time 4wks after deposit
+- if 200 pcs, 5 % off freight
+Please let us know if you need any other details.
+Rewritten:
+Thank you for your message.
+
+The price is USD 85 per piece, and we can offer 10% off if you order more than 60 pcs. The lead time is 4 weeks after we receive your deposit. If you order 200 pcs, we can also take 5% off the freight.
+
+Please let us know if you need any other details.
+(Same numbers, units and conditions. "more than 60" stays "more than 60", and "if 200 pcs" stays a plain quantity: no "or more" was added. Only the wording changed.)
+
+Example (the whole draft is one short note):
+## Draft to polish
+over 300pcs 8%off, ship by fedex. 150pcs+ free sample. up to 2000pcs/month capacity
+Rewritten:
+For orders of over 300 pcs, we can offer 8% off, and the goods will be shipped by FedEx. For 150 pcs or more, we can provide a free sample. Our production capacity is up to 2000 pcs per month.
+(Even a one-line note becomes complete sentences, each starting with a capital letter and ending with a full stop. "150pcs+" means 150 or more, so "or more" is correct there.)`
 
 var (
-	placeholderRe = regexp.MustCompile(`\[需业务员确认[:：][^\]]*\]`)
+	placeholderRe = regexp.MustCompile(`(?i)\[Rep to confirm\s*:[^\]]*\]`)
 	numberRe      = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
 	thousandsRe   = regexp.MustCompile(`^\d{1,3}(,\d{3})+(\.\d+)?$`)
 )
 
-// numbers 提取文本中的数字，规范化后计数（"2,000"="2000"，"8.50"="8.5"）。
+// numbers extracts the numbers in a text, normalizes them and counts them ("2,000" = "2000", "8.50" = "8.5").
 func numbers(s string) map[string]int {
 	out := map[string]int{}
 	for _, raw := range numberRe.FindAllString(s, -1) {
 		n := raw
-		// 千分位逗号：1,000 / 12,500,000
+		// thousands separators: 1,000 / 12,500,000
 		if thousandsRe.MatchString(n) {
 			n = strings.ReplaceAll(n, ",", "")
 		}
-		n = strings.ReplaceAll(n, ",", ".") // 欧式小数 8,5
+		n = strings.ReplaceAll(n, ",", ".") // European decimal comma: 8,5
 		if f, err := strconv.ParseFloat(n, 64); err == nil {
 			n = strconv.FormatFloat(f, 'f', -1, 64)
 		}
@@ -62,7 +91,7 @@ func numbers(s string) map[string]int {
 	return out
 }
 
-// diffNumbers 返回原稿有而新稿缺的、新稿多出来的数字（按出现次数比较）。
+// diffNumbers returns the numbers the original has but the new text lacks, and the numbers the new text adds (compared by number of occurrences).
 func diffNumbers(before, after string) (missing, added []string) {
 	b, a := numbers(before), numbers(after)
 	for n, c := range b {
@@ -85,13 +114,15 @@ type polishError struct {
 	Placeholders []string `json:"placeholders,omitempty"`
 	Missing      []string `json:"missing,omitempty"`
 	Added        []string `json:"added,omitempty"`
-	AddedTerms   []string `json:"added_terms,omitempty"` // 润色稿多出的商务条款词
+	AddedTerms   []string `json:"added_terms,omitempty"` // commercial-term words the polished text added
 	AddedDenial  bool     `json:"added_denial,omitempty"`
-	Candidate    string   `json:"candidate,omitempty"` // 未通过核对的润色结果，仅供查看
+	// ChangedConditions: quantity or range conditions whose meaning changed ("more than 60" became "at least 60").
+	ChangedConditions []string `json:"changed_conditions,omitempty"`
+	Candidate         string   `json:"candidate,omitempty"` // a polished text that failed the checks, for viewing only
 }
 
-// polishDraft POST /api/messages/{id}/polish {"content": "业务员改好的草稿"}
-// 只返回润色结果，不改数据库；业务员确认后照常"审核并发送"。
+// polishDraft POST /api/messages/{id}/polish {"content": "the salesperson's edited draft"}
+// Only returns the polished text and does not touch the database; after the salesperson confirms it is sent through the usual "review and send".
 func (s *Server) polishDraft(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -125,7 +156,7 @@ func (s *Server) polishDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 参考"我过去的回答"：用这封回复针对的客户来信去检索全部记住的对话
+	// Consult "my past replies": search all remembered conversations with the customer message this reply answers.
 	msgs, err := s.store.ListMessages(r.Context(), m.ConversationID)
 	if err != nil {
 		fail(w, 500, err)
@@ -137,8 +168,9 @@ func (s *Server) polishDraft(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var last polishError
-	for attempt := 1; attempt <= 2; attempt++ {
-		out, err := s.polishOnce(r.Context(), in.Content, refs)
+	feedback := ""
+	for attempt := 1; attempt <= polishAttempts; attempt++ {
+		out, err := s.polishOnce(r.Context(), in.Content, refs, feedback)
 		if err != nil {
 			fail(w, 502, err)
 			return
@@ -147,7 +179,8 @@ func (s *Server) polishDraft(w http.ResponseWriter, r *http.Request) {
 		leftover := placeholderRe.FindAllString(out, -1)
 		terms := addedTerms(in.Content, out)
 		denial := hasNegation(out) && !hasNegation(in.Content)
-		if len(missing) == 0 && len(added) == 0 && len(leftover) == 0 && len(terms) == 0 && !denial {
+		conds := changedConditions(in.Content, out)
+		if len(missing) == 0 && len(added) == 0 && len(leftover) == 0 && len(terms) == 0 && !denial && len(conds) == 0 {
 			total := 0
 			for _, c := range numbers(in.Content) {
 				total += c
@@ -155,21 +188,23 @@ func (s *Server) polishDraft(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, map[string]any{"content": out, "numbers_checked": total, "attempts": attempt, "references": refs})
 			return
 		}
-		log.Printf("polish msg %d attempt %d rejected: missing=%v added=%v terms=%v denial=%v", id, attempt, missing, added, terms, denial)
+		log.Printf("polish msg %d attempt %d rejected: missing=%v added=%v terms=%v denial=%v conditions=%v", id, attempt, missing, added, terms, denial, conds)
 		last = polishError{
-			Error:       "The polished text does not match the original content, so it was rejected. Your draft is unchanged",
-			Missing:     missing,
-			Added:       added,
-			AddedTerms:  terms,
-			AddedDenial: denial,
-			Candidate:   out,
+			ChangedConditions: conds,
+			Error:             "The polished text does not match the original content, so it was rejected. Your draft is unchanged",
+			Missing:           missing,
+			Added:             added,
+			AddedTerms:        terms,
+			AddedDenial:       denial,
+			Candidate:         out,
 		}
+		feedback = polishFeedback(out, last)
 	}
 	writeJSON(w, 422, last)
 }
 
-// polishQuery 检索"我过去的回答"用的问题：上一条业务员回复之后客户发来的消息；
-// 没有（例如主动跟进）就用回复稿本身。
+// polishQuery is the query used to find "my past replies": the customer messages sent after the last salesperson reply;
+// when there are none (for example a proactive follow-up) the reply draft itself is used.
 func polishQuery(msgs []store.Message, draft string) string {
 	var pending []string
 	for i := len(msgs) - 1; i >= 0; i-- {
@@ -188,31 +223,67 @@ func polishQuery(msgs []store.Message, draft string) string {
 	return strings.Join(pending, "\n")
 }
 
-func (s *Server) polishOnce(ctx context.Context, draft string, refs []store.Memory) (string, error) {
+// polishAttempts: a rejected version is sent back with the reason, so the model can fix that one point instead of guessing again.
+const polishAttempts = 3
+
+// polishFeedback tells the model what was wrong with its last version.
+func polishFeedback(prev string, e polishError) string {
+	var why []string
+	if len(e.Missing) > 0 {
+		why = append(why, "these numbers from the draft are missing or changed: "+strings.Join(e.Missing, ", "))
+	}
+	if len(e.Added) > 0 {
+		why = append(why, "you added numbers the draft does not have: "+strings.Join(e.Added, ", "))
+	}
+	if len(e.AddedTerms) > 0 {
+		why = append(why, "you added terms the draft does not have: "+strings.Join(e.AddedTerms, ", "))
+	}
+	if e.AddedDenial {
+		why = append(why, "you added a denial (\"we do not / cannot\") the draft does not have")
+	}
+	for _, c := range e.ChangedConditions {
+		switch {
+		case strings.HasPrefix(c, "added: "):
+			why = append(why, "you added a \""+strings.TrimPrefix(c, "added: ")+"\" condition the draft does not state; write the quantity exactly as the draft gives it (e.g. \"if you order 60 pcs\")")
+		default:
+			why = append(why, "you dropped the \""+strings.TrimPrefix(c, "lost: ")+"\" condition; keep it with the same meaning")
+		}
+	}
+	if len(why) == 0 {
+		return ""
+	}
+	return "## Your previous version (rejected)\n" + prev + "\n\n## Why it was rejected\n- " + strings.Join(why, "\n- ") +
+		"\nRewrite the draft again, fixing only these points."
+}
+
+func (s *Server) polishOnce(ctx context.Context, draft string, refs []store.Memory, feedback string) (string, error) {
 	cctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
 	var b strings.Builder
 	if len(refs) > 0 {
-		b.WriteString("【我过去的回答】（只学写法，内容不能用）\n")
+		b.WriteString("## My past replies (learn the writing style only; do not use the content)\n")
 		for i, m := range refs {
-			fmt.Fprintf(&b, "[例%d]\n%s\n\n", i+1, m.Content)
+			fmt.Fprintf(&b, "[Example %d]\n%s\n\n", i+1, m.Content)
 		}
 	}
-	b.WriteString("【要润色的回复稿】\n" + draft)
+	b.WriteString("## Draft to polish\n" + draft)
+	if feedback != "" {
+		b.WriteString("\n\n" + feedback)
+	}
 	text, err := s.llm.Complete(cctx, polishPrompt, []llm.Turn{{Role: "user", Content: b.String()}}, 1024)
 	if err != nil {
 		return "", err
 	}
-	return stripSignaturePlaceholders(stripCitations(strings.TrimSpace(text))), nil
+	return tidySentences(stripSignaturePlaceholders(stripCitations(strings.TrimSpace(text)))), nil
 }
 
-// 出处标注只允许出现在占位符括号里（给业务员看）；出现在正文里会被发给客户，所以用代码删掉，
-// 不依赖模型遵守"不要加出处标注"。
-// 标注里可能嵌套括号（例如"（类似问答：客户（2026-11-21）：…）"），所以匹配到该行最后一个右括号。
-var citationRe = regexp.MustCompile(`\s*[（(](?:资料《[^》]*》|历史\s*\d{4}-\d{2}-\d{2}[^：:\n]*|类似问答|其他客户[^：:\n]*)\s*[:：][^\n]*[）)]`)
+// Source notes may only appear inside a placeholder's parentheses (they are for the salesperson). In the body they would be sent to the customer,
+// so code strips them rather than relying on the model obeying "do not add source notes".
+// A note can contain nested parentheses (for example "(Similar Q&A: Customer (2026-11-21): ...)"), so the match runs to the last closing parenthesis on the line.
+var citationRe = regexp.MustCompile(`\s*\((?:Doc\s+["“][^"”]*["”]|History\s+\d{4}-\d{2}-\d{2}[^:\n]*|Similar Q&A|Other customer[^:\n]*)\s*:[^\n]*\)`)
 
-// 模型偶尔把 prompt 模板里的占位词原样抄进来。
-var templateTokens = strings.NewReplacer("<原话>", "", "<日期>", "", "<文档名>", "", "<该项内容>", "")
+// The model occasionally copies the template tokens from the prompt verbatim.
+var templateTokens = strings.NewReplacer("<verbatim quote>", "", "<date>", "", "<doc name>", "", "<item>", "")
 
 func stripCitations(s string) string {
 	s = templateTokens.Replace(s)

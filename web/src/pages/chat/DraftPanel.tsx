@@ -6,10 +6,10 @@ import { PolishRefs, SourcesView } from './SourcesView';
 
 export type Busy = null | 'customer' | 'regen' | 'compose' | 'polish' | 'send' | 'discard';
 
-/** 占位符在列表里显示的短标签：去掉括号里的出处提示 */
+/** Short label shown for a placeholder in the list: drops the source hint in parentheses */
 function shortLabel(p: string) {
-  const inner = p.replace(/^\[需业务员确认[:：]/, '').replace(/\]$/, '');
-  return inner.split(/[（(]/)[0].trim() || inner;
+  const inner = p.replace(/^\[Rep to confirm\s*:\s*/i, '').replace(/\]$/, '');
+  return inner.split('(')[0].trim() || inner;
 }
 
 export function DraftPanel({ text, setText, edited, sources, busy, canUndo, polishRefs, onSend, onPolish, onUndo, onRegen, onDiscard }: {
@@ -30,7 +30,7 @@ export function DraftPanel({ text, setText, edited, sources, busy, canUndo, poli
   const placeholders = text.match(PLACEHOLDER_RE) ?? [];
   const warnings = sources?.warnings ?? [];
 
-  // 高度跟随内容
+  // height follows the content
   useEffect(() => {
     const t = ref.current;
     if (!t) return;
@@ -38,7 +38,7 @@ export function DraftPanel({ text, setText, edited, sources, busy, canUndo, poli
     t.style.height = `${Math.min(Math.max(t.scrollHeight, 160), window.innerHeight * 0.45)}px`;
   }, [text]);
 
-  /** 点占位符：在文本框里选中它，直接输入就能替换 */
+  /** Click a placeholder: select it in the textarea so typing replaces it */
   const jumpTo = (p: string) => {
     const t = ref.current;
     if (!t) return;
@@ -46,7 +46,7 @@ export function DraftPanel({ text, setText, edited, sources, busy, canUndo, poli
     if (i < 0) return;
     t.focus();
     t.setSelectionRange(i, i + p.length);
-    // 粗略滚动到选区所在行
+    // roughly scroll to the line holding the selection
     const line = t.value.slice(0, i).split('\n').length;
     t.scrollTop = Math.max(0, (line - 3) * 22);
   };

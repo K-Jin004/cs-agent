@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Ollama 调用本机 Ollama 的原生 /api/chat 接口（非流式）。
+// Ollama calls the native /api/chat endpoint of the local Ollama (non-streaming).
 type Ollama struct {
 	baseURL string
 	model   string
@@ -22,7 +22,7 @@ func NewOllama(baseURL, model string) *Ollama {
 	return &Ollama{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		model:   model,
-		http:    &http.Client{Timeout: 5 * time.Minute}, // 本地模型首次加载可能较慢
+		http:    &http.Client{Timeout: 5 * time.Minute}, // a local model can be slow on its first load
 	}
 }
 
@@ -47,7 +47,7 @@ func (o *Ollama) Complete(ctx context.Context, system string, turns []Turn, maxT
 	return o.complete(ctx, system, turns, maxTokens, "")
 }
 
-// CompleteJSON 让 Ollama 约束解码为合法 JSON。
+// CompleteJSON makes Ollama constrain its decoding to valid JSON.
 func (o *Ollama) CompleteJSON(ctx context.Context, system string, turns []Turn, maxTokens int) (string, error) {
 	return o.complete(ctx, system, turns, maxTokens, "json")
 }

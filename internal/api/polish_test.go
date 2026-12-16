@@ -32,18 +32,18 @@ func TestDiffNumbers(t *testing.T) {
 }
 
 func TestPlaceholderRe(t *testing.T) {
-	s := "Price: [需业务员确认：单价（历史 2026-09-10：USD 8.5）] Lead: [需业务员确认:交期] Done: USD 8.2"
+	s := "Price: [Rep to confirm: unit price (History 2026-09-10: USD 8.5)] Lead: [rep to confirm:lead time] Done: USD 8.2"
 	if got := len(placeholderRe.FindAllString(s, -1)); got != 2 {
 		t.Fatalf("want 2 placeholders, got %d", got)
 	}
 }
 
 func TestStripCitations(t *testing.T) {
-	in := "- DLC: DL-6060 is NOT DLC certified. (资料《DL-6060 规格书》：DL-6060 is NOT UL or DLC certified.)\n" +
-		"- Price: [需业务员确认：单价（资料《DL-6060 规格书》：USD 8.2/pc）]\n" +
-		"- Colors: black（历史 2026-09-10：black and white）"
+	in := "- DLC: DL-6060 is NOT DLC certified. (Doc \"DL-6060 spec sheet\": DL-6060 is NOT UL or DLC certified.)\n" +
+		"- Price: [Rep to confirm: unit price (Doc \"DL-6060 spec sheet\": USD 8.2/pc)]\n" +
+		"- Colors: black (History 2026-09-10: black and white)"
 	want := "- DLC: DL-6060 is NOT DLC certified.\n" +
-		"- Price: [需业务员确认：单价（资料《DL-6060 规格书》：USD 8.2/pc）]\n" +
+		"- Price: [Rep to confirm: unit price (Doc \"DL-6060 spec sheet\": USD 8.2/pc)]\n" +
 		"- Colors: black"
 	if got := stripCitations(in); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
@@ -53,7 +53,7 @@ func TestStripCitations(t *testing.T) {
 func TestDraftWarnings(t *testing.T) {
 	kb := []store.KBHit{{Content: "DL-6060 is NOT UL or DLC certified at the moment."}, {Content: "Model DL-6060 is a 600x600 mm panel."}}
 	draft := "Thank you.\n- We do not have a 60x60 panel model. The DL-6060 panel is 600x600 mm.\n" +
-		"- DLC certification: DL-6060 is NOT DLC certified at the moment.\n- Price: [需业务员确认：单价]\n- We do not currently manufacture 1200x300 mm panels."
+		"- DLC certification: DL-6060 is NOT DLC certified at the moment.\n- Price: [Rep to confirm: unit price]\n- We do not currently manufacture 1200x300 mm panels."
 	w := draftWarnings(draft, kb)
 	if len(w) != 2 {
 		t.Fatalf("want 2 warnings (60x60, 1200x300), got %d: %v", len(w), w)
@@ -69,8 +69,8 @@ func TestDraftWarnings(t *testing.T) {
 }
 
 func TestUnsourcedNumbers(t *testing.T) {
-	src := "我（2026-11-21）：USD 8.5/pc for 5000 pcs, lead time 25 days"
-	if w := unsourcedNumbers("Following up on our quote of USD 8.5/pc for 5000 pcs. [需业务员确认：新价格 7.9]", src); w != nil {
+	src := "Me (2026-11-21): USD 8.5/pc for 5000 pcs, lead time 25 days"
+	if w := unsourcedNumbers("Following up on our quote of USD 8.5/pc for 5000 pcs. [Rep to confirm: new price 7.9]", src); w != nil {
 		t.Errorf("numbers inside placeholders or from sources must not warn: %v", w)
 	}
 	w := unsourcedNumbers("We can offer a 3% discount and ship within 15 days.", src)
@@ -80,8 +80,8 @@ func TestUnsourcedNumbers(t *testing.T) {
 }
 
 func TestPriceWarnings(t *testing.T) {
-	trusted := "我（2026-11-21）：our price is USD 8.5/pc FOB Shenzhen"
-	if w := priceWarnings("Following up on our quote of USD 8.50/pc. New price: [需业务员确认：新价（资料：USD 7.9/pc）]", trusted); w != nil {
+	trusted := "Me (2026-11-21): our price is USD 8.5/pc FOB Shenzhen"
+	if w := priceWarnings("Following up on our quote of USD 8.50/pc. New price: [Rep to confirm: new price (Doc \"Price list\": USD 7.9/pc)]", trusted); w != nil {
 		t.Errorf("already-sent price and placeholder hints must pass: %v", w)
 	}
 	w := priceWarnings("For 5000 pcs the price is USD 7.9/pc, and we can give 5% discount.", trusted)
@@ -98,7 +98,7 @@ func TestStripSignaturePlaceholders(t *testing.T) {
 	if got := stripSignaturePlaceholders(in); got != "Best regards," {
 		t.Fatalf("got %q", got)
 	}
-	keep := "Price: [需业务员确认：单价]"
+	keep := "Price: [Rep to confirm: unit price]"
 	if got := stripSignaturePlaceholders(keep); got != keep {
 		t.Fatalf("must keep business placeholders, got %q", got)
 	}
@@ -137,13 +137,13 @@ func TestEditRatio(t *testing.T) {
 }
 
 func TestAffirmativeContradiction(t *testing.T) {
-	if !isAffirmative("Yes") || !isAffirmative("可以，交期30天") || isAffirmative("follow up") {
+	if !isAffirmative("Yes") || !isAffirmative("Sure, lead time is 30 days") || isAffirmative("follow up") {
 		t.Error("isAffirmative misclassified")
 	}
 	if !hasNegation("Hi,\n\nWe currently do not have a product model sized at 1200x300 mm.") {
 		t.Error("should detect negation")
 	}
-	if hasNegation("Hi,\n\nYes, we make 1200x300 panels. [需业务员确认：功率]") {
+	if hasNegation("Hi,\n\nYes, we make 1200x300 panels. [Rep to confirm: power]") {
 		t.Error("false negation")
 	}
 }
@@ -172,7 +172,7 @@ func TestAddGreetingWordBoundary(t *testing.T) {
 }
 
 func TestMaskOtherCustomer(t *testing.T) {
-	in := "客户（2026-11-21）：Hi, please quote 5000 pcs.\n业务员（2026-11-21）：Dear John, our price is USD 8.5/pc FOB Shenzhen, payment 30% T/T deposit, 5 years warranty."
+	in := "Customer (2026-11-21): Hi, please quote 5000 pcs.\nRep (2026-11-21): Dear John, our price is USD 8.5/pc FOB Shenzhen, payment 30% T/T deposit, 5 years warranty."
 	got := maskOtherCustomer(in, "John (ACME Ltd)")
 	for _, leak := range []string{"8.5", "30%", "John", "ACME"} {
 		if strings.Contains(got, leak) {
@@ -187,10 +187,10 @@ func TestMaskOtherCustomer(t *testing.T) {
 }
 
 func TestStripNestedCitation(t *testing.T) {
-	in := "- Logo printing: Yes, free for orders above 1000 pcs. (类似问答：客户（2026-11-21）：... logo printing on the carton is free.)\n" +
-		"- Price: [需业务员确认：单价（历史 2026-11-21：<原话> USD 8.5/pc）]"
+	in := "- Logo printing: Yes, free for orders above 1000 pcs. (Similar Q&A: Customer (2026-11-21): ... logo printing on the carton is free.)\n" +
+		"- Price: [Rep to confirm: unit price (History 2026-11-21: <verbatim quote> USD 8.5/pc)]"
 	want := "- Logo printing: Yes, free for orders above 1000 pcs.\n" +
-		"- Price: [需业务员确认：单价（历史 2026-11-21： USD 8.5/pc）]"
+		"- Price: [Rep to confirm: unit price (History 2026-11-21:  USD 8.5/pc)]"
 	if got := stripCitations(in); got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -203,9 +203,6 @@ func TestAddedTerms(t *testing.T) {
 	}
 	got := addedTerms(before, "Hi Nina, USD 8.5/pc, lead time 25 days, and we offer a free warranty on all panels.")
 	if !reflect.DeepEqual(got, []string{"free", "warranty"}) {
-		t.Fatalf("got %v", got)
-	}
-	if got := addedTerms("请确认。", "请确认，我们提供免费样品。"); !reflect.DeepEqual(got, []string{"免费", "样品"}) {
 		t.Fatalf("got %v", got)
 	}
 }
@@ -256,7 +253,7 @@ func TestUnaskedModels(t *testing.T) {
 	if w := unaskedModels("Wattages: WP-36 (36W) and WP-48 (48W), rated IP65.", "Customer: waterproof panels for bathrooms? wattages?", strong); len(w) != 0 {
 		t.Fatalf("models from a closely matching chunk answer the question, got %v", w)
 	}
-	if w := unaskedModels("Price: [需业务员确认：DL-6060 单价（资料：USD 8.2/pc）]", "Customer: I can't pay on your website", weak); len(w) != 1 {
+	if w := unaskedModels("Price: [Rep to confirm: DL-6060 unit price (Doc \"Price list\": USD 8.2/pc)]", "Customer: I can't pay on your website", weak); len(w) != 1 {
 		t.Fatalf("an off-topic model inside a placeholder hint must warn too, got %v", w)
 	}
 }
@@ -267,7 +264,6 @@ func TestDeadlineWarning(t *testing.T) {
 		"I'll get back to you within 24 hours with a clear resolution.":   true,
 		"No further action needed on your side.":                          true,
 		"We will ship the samples by Friday.":                             true,
-		"我们会在3个工作日内发货。":                                                   true,
 		"Our lead time is 25 days after deposit.":                         false,
 		"Please let us know if you need any other details.":               false,
 		"The beam angle is 120 degrees.":                                  false,
@@ -281,6 +277,69 @@ func TestDeadlineWarning(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%q: deadline warning = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestRelationshipClaim(t *testing.T) {
+	cases := map[string]string{
+		"We have a cooperative relationship with SANY and XCMG.":         "SANY",
+		"We supply SANY (current relationship confirmed by sales team).": "SANY",
+		"We do not currently supply SANY or any of the listed makers.":   "SANY",
+		"Our customers include Zoomlion and Lonking.":                    "Zoomlion",
+		"We supply pilot joysticks for skid steer loaders.":              "",
+		"We supply joysticks rated IP68 to many markets.":                "",
+		"Our company is ISO 9001 certified.":                             "",
+		"We have shipped to Brazil many times.":                          "",
+	}
+	for line, want := range cases {
+		if got := relationshipClaim(line); got != want {
+			t.Errorf("relationshipClaim(%q) = %q, want %q", line, got, want)
+		}
+	}
+}
+
+func TestPercentOffIsDiscount(t *testing.T) {
+	if got := addedTerms("10% off if more than 60pcs", "We can offer a 10% discount if you order more than 60 pcs."); len(got) != 0 {
+		t.Errorf("10%% off -> 10%% discount flagged as new term: %v", got)
+	}
+	if got := addedTerms("Price: USD 85/pc", "The price is USD 85 per piece, with a discount for large orders."); len(got) != 1 {
+		t.Errorf("a discount the draft never mentioned must be flagged, got %v", got)
+	}
+}
+
+func TestChangedConditions(t *testing.T) {
+	cases := []struct {
+		before, after string
+		changed       bool
+	}{
+		{"10% off if more than 60pcs", "We can offer 10% off if you order more than 60 pcs.", false},
+		{"10% off if more than 60pcs", "We can offer 10% off for orders over 60 pieces.", false},
+		{"10% off if more than 60pcs", "We can offer 10% off for orders of 60 pcs or more.", true},
+		{"10% off if more than 60pcs", "We can offer 10% off for a minimum of 60 pcs.", true},
+		{"up to 500 pcs per month", "We can produce at least 500 pcs per month.", true},
+		{"10% off if more than 60pcs", "10% off is available if the order quantity exceeds 60 pcs.", false},
+		{"Price: USD 85/pc", "The price is USD 85 per piece.", false},
+	}
+	for _, c := range cases {
+		if got := changedConditions(c.before, c.after); (len(got) > 0) != c.changed {
+			t.Errorf("changedConditions(%q, %q) = %v, want changed=%v", c.before, c.after, got, c.changed)
+		}
+	}
+}
+
+func TestTidySentences(t *testing.T) {
+	cases := map[string]string{
+		"if you order 60 pcs, we can offer 10% off.":                 "If you order 60 pcs, we can offer 10% off.",
+		"pls send PO, we will arrange production asap.":              "Please send PO, we will arrange production as soon as possible.",
+		"Thanks. lead time is 4wks. pls confirm qty":                 "Thanks. Lead time is 4 weeks. Please confirm quantity",
+		"- price is USD 8.5/pc\n- moq 2,000 pcs":                     "- Price is USD 8.5/pc\n- Moq 2,000 pcs",
+		"The price is USD 85 per piece. [Rep to confirm: pls check]": "The price is USD 85 per piece. [Rep to confirm: pls check]",
+		"e.g. 60 pcs": "E.g. 60 pcs",
+	}
+	for in, want := range cases {
+		if got := tidySentences(in); got != want {
+			t.Errorf("tidySentences(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-// Package rag 知识库分块与检索融合。
+// Package rag handles knowledge-base chunking and retrieval fusion.
 package rag
 
 import (
@@ -7,12 +7,12 @@ import (
 	"unicode/utf8"
 )
 
-// Split 把文档切成带重叠的块（思路同 nexus-agent splitter）：
-//  1. 先按 markdown 标题分段，同一块不跨标题；
-//  2. 段内按 "\n\n" → "\n" → 句号 → 空格 递归切分，直到不超过 size 个字符；
-//  3. 相邻块之间保留约 overlap 个字符的重叠，保证语义连续。
+// Split cuts a document into overlapping chunks (same idea as the nexus-agent splitter):
+//  1. first split by markdown headings, so a chunk never spans a heading;
+//  2. within a section split recursively on "\n\n" -> "\n" -> period -> space until each piece is at most size characters;
+//  3. neighboring chunks keep about overlap characters of overlap, to keep the meaning continuous.
 //
-// 每块前面加上所属标题，检索命中时也知道这段在讲什么。
+// Each chunk is prefixed with its heading, so a retrieval hit also shows what the passage is about.
 func Split(content string, size, overlap int) []string {
 	if size <= 0 {
 		size = 800
@@ -65,9 +65,9 @@ func splitByHeading(content string) []section {
 	return secs
 }
 
-var separators = []string{"\n\n", "\n", "。", ". ", "；", "; ", " "}
+var separators = []string{"\n\n", "\n", ". ", "; ", " "}
 
-// pieces 递归切分，保证每片不超过 size 个字符（实在切不开就按字符硬切）。
+// pieces splits recursively so that no piece exceeds size characters (hard-cutting by character when nothing else works).
 func pieces(text string, size int) []string {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -96,7 +96,7 @@ func pieces(text string, size int) []string {
 	return out
 }
 
-// merge 把小片拼回接近 size 的块，并在块与块之间保留 overlap 个字符的尾部重叠。
+// merge joins small pieces back into chunks close to size, keeping an overlap-character tail overlap between chunks.
 func merge(ps []string, size, overlap int) []string {
 	var out []string
 	var cur []string
@@ -106,7 +106,7 @@ func merge(ps []string, size, overlap int) []string {
 		n := utf8.RuneCountInString(p)
 		if curLen > 0 && curLen+n+1 > size {
 			out = append(out, join(cur))
-			// 从尾部保留不超过 overlap 的片段作为下一块开头
+			// keep a tail of at most overlap characters as the start of the next chunk
 			var keep []string
 			kl := 0
 			for i := len(cur) - 1; i >= 0; i-- {
@@ -128,8 +128,8 @@ func merge(ps []string, size, overlap int) []string {
 	return out
 }
 
-// Fuse 用 RRF 融合多路检索结果：score(d) = Σ 1/(k + rank_i(d))，名次从 1 开始。
-// 只看名次不看原始分数，避免余弦距离和关键词分数量纲不可比。
+// Fuse merges several retrieval result lists with RRF: score(d) = sum 1/(k + rank_i(d)), ranks starting at 1.
+// It looks only at ranks, not raw scores, because cosine distance and keyword scores are not on comparable scales.
 func Fuse(k float64, lists ...[]int64) []Scored {
 	score := map[int64]float64{}
 	for _, l := range lists {

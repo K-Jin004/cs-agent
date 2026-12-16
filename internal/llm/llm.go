@@ -2,15 +2,15 @@ package llm
 
 import "context"
 
-// Completer 是 LLM 提供方的统一接口：Claude API、本地 Ollama 都实现它。
+// Completer is the common interface of LLM providers: both the Claude API and local Ollama implement it.
 type Completer interface {
 	Enabled() bool
-	// Complete 发送对话并返回模型文本。turns 必须以 user 开头。
+	// Complete sends the conversation and returns the model text. turns must start with a user turn.
 	Complete(ctx context.Context, system string, turns []Turn, maxTokens int) (string, error)
 }
 
-// JSONCompleter 可选：支持强制输出 JSON 的提供方（Ollama 的 format:"json"）。
-// 不支持的提供方用普通 Complete，再由调用方从文本里截取 JSON。
+// JSONCompleter is optional: providers that can force JSON output (Ollama's format:"json").
+// Providers without it use plain Complete, and the caller extracts the JSON from the text.
 type JSONCompleter interface {
 	CompleteJSON(ctx context.Context, system string, turns []Turn, maxTokens int) (string, error)
 }

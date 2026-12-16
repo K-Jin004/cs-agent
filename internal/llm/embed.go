@@ -11,13 +11,13 @@ import (
 	"time"
 )
 
-// Embedder 把文本转成向量。
+// Embedder turns text into vectors.
 type Embedder interface {
 	Enabled() bool
 	Embed(ctx context.Context, texts []string) ([][]float32, error)
 }
 
-// OllamaEmbedder 调用本机 Ollama 的 /api/embed（默认 bge-m3，1024 维，多语言）。
+// OllamaEmbedder calls /api/embed of the local Ollama (default bge-m3, 1024 dimensions, multilingual).
 type OllamaEmbedder struct {
 	baseURL string
 	model   string

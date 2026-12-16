@@ -1,8 +1,8 @@
-// 通用 UI：图标、按钮状态、徽标、开关、弹窗、侧滑抽屉、提示条、确认框。
+// Shared UI: icons, button states, badges, switches, modals, side drawers, toasts, confirm dialogs.
 import { clsx } from 'clsx';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
-/* ---------------- 图标（内联 SVG，统一 1.6 线宽） ---------------- */
+/* ---------------- Icons (inline SVG, uniform 1.6 stroke width) ---------------- */
 
 const PATHS = {
   chat: 'M4 5h16v11H8l-4 4V5z',
@@ -42,7 +42,7 @@ export function Icon({ name, className }: { name: IconName; className?: string }
   );
 }
 
-/* ---------------- 小部件 ---------------- */
+/* ---------------- Small widgets ---------------- */
 
 export function Spinner({ className }: { className?: string }) {
   return <span className={clsx('inline-block animate-spin rounded-full border-2 border-current border-t-transparent', className ?? 'h-4 w-4')} aria-label="Loading" />;
@@ -118,7 +118,7 @@ export function PageHeader({ title, desc, action }: { title: string; desc?: Reac
   );
 }
 
-/* ---------------- 弹窗与抽屉 ---------------- */
+/* ---------------- Modals and drawers ---------------- */
 
 function useEsc(onClose: () => void) {
   useEffect(() => {
@@ -174,7 +174,7 @@ function DrawerInner({ onClose, title, subtitle, children }: { onClose: () => vo
   );
 }
 
-/* ---------------- 提示条 + 确认框（全局） ---------------- */
+/* ---------------- Toasts + confirm dialog (global) ---------------- */
 
 type ToastKind = 'ok' | 'err' | 'info';
 interface Toast { id: number; kind: ToastKind; text: string }

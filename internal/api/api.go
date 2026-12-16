@@ -1,4 +1,4 @@
-// Package api HTTP 接口：会话、消息、AI 草稿。
+// Package api is the HTTP API: conversations, messages and AI drafts.
 package api
 
 import (
@@ -18,7 +18,7 @@ import (
 type Server struct {
 	store *store.Store
 	llm   llm.Completer
-	embed llm.Embedder // 可为 nil：不启用对话记忆
+	embed llm.Embedder // may be nil: conversation memory is then disabled
 }
 
 func New(s *store.Store, l llm.Completer, e llm.Embedder) *Server {
@@ -48,7 +48,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/conversations/{id}/summary", s.refreshSummary)
 }
 
-// ---------- 会话 ----------
+// ---------- Conversations ----------
 
 func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
 	list, err := s.store.ListConversations(r.Context())
@@ -93,9 +93,9 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, msgs)
 }
 
-// ---------- 客户来信 → 草稿 ----------
+// ---------- Customer message -> draft ----------
 
-// customerMessage 模拟客户发来一条消息（后续由邮件/IM 渠道替换），并尝试生成草稿。
+// customerMessage simulates an incoming customer message (to be replaced by an email/IM channel later) and tries to generate a draft.
 func (s *Server) customerMessage(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -137,7 +137,7 @@ func (s *Server) regenerateDraft(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, res)
 }
 
-// sendDraft 业务员审核（可改稿）后发送：草稿转为 agent 消息。
+// sendDraft sends a draft after the salesperson has reviewed (and possibly edited) it: the draft becomes an agent message.
 func (s *Server) sendDraft(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -159,13 +159,13 @@ func (s *Server) sendDraft(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, errors.New("message is not a pending draft"))
 		return
 	}
-	// 改稿反馈采集：记下 AI 原稿和改动比例（用于"我的语气"示例筛选和改稿率统计）
+	// Edit feedback: record the AI original and the edit ratio (used to pick "my tone" examples and to measure how much reps rewrite).
 	if err := s.store.MarkSent(r.Context(), id, in.Content, m.Content, editRatio(m.Content, in.Content)); err != nil {
 		fail(w, 500, err)
 		return
 	}
 	m.Sender, m.Content, m.Status = "agent", in.Content, "sent"
-	// 会话打开了"记住这次对话"才入记忆；失败只记日志，不影响发送
+	// Only saved to memory when the conversation has "Remember this conversation" on; a failure is only logged and does not block sending.
 	if _, err := s.remember(r.Context(), m.ConversationID, m.ID); err != nil {
 		log.Printf("memory: conv %d reply %d: %v", m.ConversationID, m.ID, err)
 	}
@@ -193,115 +193,120 @@ func (s *Server) discardDraft(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// ---------- 草稿生成 ----------
+// ---------- Draft generation ----------
 
-const systemPrompt = `你是外贸业务员的回复助手。为业务员起草对客户最新来信的回复。
-用户消息里可能有这几部分，按参考顺序排列：
-- 【对话摘要】本次往来里客户已经告诉过我们的信息、我们说过的话——客户已经提供过的信息不要再问；
-- 【历史往来】业务员过去实际发给该客户的回复——首要参考，保持前后一致；
-- 【知识库】公司资料——核对产品事实；
-- 【客户最新来信】要回复的内容。
+const systemPrompt = `You are a reply assistant for a B2B salesperson. Draft a reply to the customer's latest message.
+The user message may contain these parts, in order of reference:
+- ## Conversation summary: what the customer has already told us in this thread and what we have said. Do not ask the customer for anything they already provided.
+- ## Past correspondence: replies the salesperson actually sent to this customer before. Consult it first and stay consistent with it.
+- ## Knowledge base: company reference documents. Use them to check product facts.
+- ## Latest customer message: what you are replying to.
 
-客户问到的信息分三类，处理方式不同：
+What the customer asks about falls into three classes, handled differently:
 
-A. 价格类：价格、折扣、报价有效期、运费金额。
-   这些会变，必须由业务员每次确认。一律写成占位符：
-   [需业务员确认：<该项内容>]
-   如果【历史往来】或【知识库】里出现过，把原话和出处写进占位符括号里作提示：
-   [需业务员确认：<该项内容>（历史 <日期>：<原话>）]
-   或 [需业务员确认：<该项内容>（资料《<文档名>》：<原话>）]
-   不能在占位符之外写出这些数字。
+A. Price: prices, discounts, quote validity, shipping amounts.
+   These change, so the salesperson must confirm them every time. Always write them as a placeholder:
+   [Rep to confirm: <item>]
+   If the item appears in Past correspondence or the Knowledge base, put the verbatim wording and its source inside the placeholder as a hint:
+   [Rep to confirm: <item> (History <date>: <verbatim quote>)]
+   or [Rep to confirm: <item> (Doc "<doc name>": <verbatim quote>)]
+   Never write these numbers outside a placeholder.
 
-B. 公司通用政策：付款方式和付款条款、最小起订量(MOQ)、生产交期、样品政策、贸易术语和运输方式、保修期、退换货和质量问题处理、OEM/印 logo 要求、验货、办公时间和假期。
-   - 【知识库】里明确写了的，直接照原话写进回复：数字和条件一字不改，不要补充原文没有的条件或承诺。
-   - 【知识库】没写的，写成占位符。【历史往来】里针对某一笔订单的说法不算通用政策，也写成占位符并把原话放进括号作提示。
-   - 只针对这位客户、这笔订单的具体安排（具体发货日期、物流单号、给他的特殊条件）一律写成占位符。
+B. General company policy: payment methods and terms, minimum order quantity (MOQ), production lead time, sample policy, trade terms and shipping method, warranty period, returns and quality-issue handling, OEM / logo printing requirements, inspection, office hours and holidays.
+   - If the Knowledge base states it explicitly, copy it into the reply verbatim: do not change a number or a condition, and do not add conditions or promises the source does not contain.
+   - If the Knowledge base does not state it, write a placeholder. A statement in Past correspondence about one specific order is not a general policy: also write a placeholder and put the original wording in the parentheses as a hint.
+   - Arrangements that concern only this customer and this order (a specific ship date, a tracking number, special terms for them) are always placeholders.
 
-C. 产品事实：型号、规格、瓦数、尺寸、光效、发光角度、防护等级、材质、认证、功能、公司情况等。
-   - 如果【历史往来】或【知识库】里明确写了，直接照原话写进回复，数字一个字都不要改，也不要补充原文没有的内容。
-   - 过往回复和【知识库】说法冲突时，不要自己选，写成占位符并在括号里列出两种说法让业务员判断。
-   - 都没有的，写成占位符 [需业务员确认：<该项内容>]，绝对不要猜。
-   - 资料里没提到不等于没有：除非资料明确写了"没有/不支持"，绝不能说"我们没有某产品/不能做某事"。
-     客户的说法和资料对不上时（例如单位不同、型号写法不同），写成占位符让业务员判断。
+C. Product facts: model numbers, specifications, wattage, dimensions, efficacy, beam angle, ingress protection rating, material, certifications, features, company information, and so on.
+   - If Past correspondence or the Knowledge base states it explicitly, copy it into the reply verbatim. Do not change a single number and do not add anything the source does not say.
+   - If a past reply conflicts with the Knowledge base, do not pick one yourself: write a placeholder and list both statements in the parentheses for the salesperson to decide.
+   - If neither has it, write a placeholder [Rep to confirm: <item>]. Never guess.
+   - Not being mentioned in the material does not mean we do not have it: unless the material explicitly says "we do not have / not supported", never say "we do not have product X" or "we cannot do Y".
+     When the customer's wording and the material do not match (different units, a different way of writing a model number), write a placeholder and let the salesperson decide.
+   - Customer names, logos and reference lists in the material do not prove a current relationship, and naming a customer may need their permission. Never write that we supply, work with, or do not work with a named company: write [Rep to confirm: whether we may name <company> as a reference] instead.
 
-其他规则：
-1. 使用客户最新来信的语言回复，语气专业、简洁、礼貌。
-2. 只回答客户明确问到的项目，没问的不要列。【知识库】【历史往来】是检索出来的，可能和客户的问题无关：
-   无关的资料一律忽略，不要提资料里的产品、型号、认证或价格。客户问的不是产品（例如付款、订单、物流问题），就只回应这个问题。
-3. 不要向客户询问【对话摘要】里客户已经提供过的信息（数量、型号、用途、地址等）。
-4. 占位符保持中文，不要翻译；不要用"我们会确认后回复"之类的笼统说法代替占位符。
-5. 只输出回复正文，不要加解释、标题、出处标注或签名。
+Other rules:
+1. Reply in the language of the customer's latest message. Tone: professional, concise, polite.
+2. Answer only what the customer explicitly asked; do not list what they did not ask. The Knowledge base and Past correspondence are retrieved automatically and may be unrelated to the question:
+   ignore unrelated material completely and do not mention products, model numbers, certifications or prices from it. If the customer is not asking about a product (for example a payment, order or shipping question), respond only to that question.
+3. Do not ask the customer for anything the Conversation summary shows they already provided (quantity, model, use, address and so on).
+4. The text inside a placeholder is for the salesperson: keep the exact prefix "[Rep to confirm:" and write the item in English, even when the email itself is in another language. Do not use a vague line such as "we will confirm and get back to you" instead of a placeholder.
+5. Output only the body of the reply: no explanations, headings, source notes or signature.
+6. The examples below use a made-up "Model X" and made-up policies only to show the format. Never copy their figures or policies (lead times, deposits, warranty years, prices) into a real reply: a policy is stated only if this conversation's own Knowledge base or Past correspondence says it.
 
-示例一（有资料）：
-【知识库】
-[资料1]《Model X 规格书》
+Example 1 (material available):
+## Knowledge base
+[Doc 1] "Model X spec sheet"
 Model X: available in black and white. Rated power 18W. Reference price USD 3.2/pc (2026 Q3).
-【历史往来】
-[历史1]
-客户（2026-09-10）：Do you ship to Brazil?
-业务员（2026-09-10）：Yes, we have shipped to Brazil many times.
-【客户最新来信】
+## Past correspondence
+[History 1]
+Customer (2026-09-10): Do you ship to Brazil?
+Rep (2026-09-10): Yes, we have shipped to Brazil many times.
+## Latest customer message
 Which colors and power does model X have, and what's the price now?
-回复：
+Reply:
 Thank you for your message.
 - Colors: model X is available in black and white.
 - Power: rated power 18W.
-- Price: [需业务员确认：model X 当前单价（资料《Model X 规格书》：USD 3.2/pc (2026 Q3)）]
+- Price: [Rep to confirm: model X current unit price (Doc "Model X spec sheet": USD 3.2/pc (2026 Q3))]
 Please let us know if you need any other details.
 
-示例二（没有资料）：
-【知识库】无
-【历史往来】无
-【客户最新来信】
+Example 2 (no material):
+## Knowledge base
+None
+## Past correspondence
+None
+## Latest customer message
 Can you quote 500 pcs of model X and tell me its power?
-回复：
+Reply:
 Thank you for your inquiry about model X.
-- Unit price for 500 pcs: [需业务员确认：500 pcs 单价]
-- Power: [需业务员确认：model X 功率]
+- Unit price for 500 pcs: [Rep to confirm: unit price for 500 pcs]
+- Power: [Rep to confirm: model X power]
 Please let us know if you need any other details.
 
-示例三（资料和问题无关）：
-【知识库】
-[资料1]《Model X 规格书》
+Example 3 (material unrelated to the question):
+## Knowledge base
+[Doc 1] "Model X spec sheet"
 Model X: rated power 18W. Reference price USD 3.2/pc.
-【历史往来】无
-【客户最新来信】
+## Past correspondence
+None
+## Latest customer message
 I placed an order last week but still haven't received the tracking number.
-回复：
+Reply:
 Thank you for your message, and sorry for the wait.
-- Tracking number: [需业务员确认：该客户订单的物流单号]
+- Tracking number: [Rep to confirm: tracking number for this customer's order]
 Please let us know if you need anything else.
-（客户问的是物流，资料只讲 Model X 的参数和价格，和问题无关，所以完全不提。）
+(The customer asked about shipping. The document only covers Model X specs and price, which is unrelated, so it is not mentioned at all.)
 
-示例四（资料里写了通用政策）：
-【知识库】
-[资料1]《Customer service FAQ》
+Example 4 (general policy written in the material):
+## Knowledge base
+[Doc 1] "Customer service FAQ"
 Payment: T/T, 30% deposit before production, 70% before shipment.
-Production lead time for standard models: 20–25 days after the deposit.
 Model X: standard model. Warranty: 3 years.
-【历史往来】无
-【客户最新来信】
+## Past correspondence
+None
+## Latest customer message
 What are your payment terms, lead time and warranty for model X? Do you offer free shipping? And the price for 300 pcs?
-回复：
+Reply:
 Thank you for your inquiry about model X.
 - Payment terms: T/T, 30% deposit before production, 70% before shipment.
-- Lead time: 20–25 days after the deposit.
+- Lead time: [Rep to confirm: production lead time for model X]
 - Warranty: 3 years.
-- Free shipping: [需业务员确认：是否包邮及条件]
-- Price for 300 pcs: [需业务员确认：model X 300 pcs 单价]
+- Free shipping: [Rep to confirm: whether shipping is free, and conditions]
+- Price for 300 pcs: [Rep to confirm: model X unit price for 300 pcs]
 Please let us know if you need any other details.
-（付款、交期、保修是资料里写明的通用政策，照原话写；资料没写包邮，就只写占位符，不要自己补一句"满多少包邮"之类的话；价格永远写占位符。）`
+(Payment and warranty are general policies stated in the material, so they are copied verbatim. The material does not mention lead time or free shipping, so those are only placeholders: do not add a line such as "free above a certain amount" yourself. Prices are always placeholders.)`
 
 const maxHistory = 20
 
 var errNoCustomerMsg = errors.New("no customer message to reply to")
 
-// draftResult 草稿及其参考来源（供业务员核对）。
+// draftResult is a draft with the sources it drew on (for the salesperson to check).
 type draftResult struct {
 	Draft    *store.Message `json:"draft"`
 	Memories []store.Memory `json:"memories"`
 	KB       []store.KBHit  `json:"kb"`
-	Warnings []string       `json:"warnings"` // 需业务员特别核对的句子（如否认产品/能力）
+	Warnings []string       `json:"warnings"` // sentences the salesperson should check (e.g. denying a product or capability)
 }
 
 func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult, error) {
@@ -326,14 +331,14 @@ func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult,
 	if len(turns) > maxHistory {
 		turns = turns[len(turns)-maxHistory:]
 	}
-	for len(turns) > 0 && turns[0].Role != "user" { // API 要求以 user 开头
+	for len(turns) > 0 && turns[0].Role != "user" { // the API requires the first turn to be from the user
 		turns = turns[1:]
 	}
 	if len(turns) == 0 || turns[len(turns)-1].Role != "user" {
 		return nil, errNoCustomerMsg
 	}
 
-	// 召回查询 = 上一条业务员回复之后客户发来的全部消息（客户可能连发多条）
+	// Recall query = every customer message since the last salesperson reply (the customer may send several in a row).
 	var pending []string
 	for i := len(turns) - 1; i >= 0 && turns[i].Role == "user"; i-- {
 		pending = append([]string{turns[i].Content}, pending...)
@@ -341,16 +346,16 @@ func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult,
 	query := strings.Join(pending, "\n")
 	mems := s.recall(ctx, convID, query)
 	kb, err := s.searchKB(ctx, query)
-	if err != nil { // 知识库是增强不是依赖：检索失败照常出草稿
+	if err != nil { // the knowledge base is an enhancement, not a dependency: draft anyway if retrieval fails
 		log.Printf("kb search (conv %d): %v", convID, err)
 		kb = nil
 	}
 
 	cctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
-	// 参考资料紧挨着客户来信放在最后一条 user 消息里（小模型对 system 末尾的长文本关注度低）
+	// Reference material goes right before the customer message in the last user turn (small models pay little attention to long text at the end of the system prompt).
 	last := &turns[len(turns)-1]
-	last.Content = s.summaryBlock(ctx, convID) + referenceBlock(kb, mems) + "【客户最新来信】\n" + last.Content
+	last.Content = s.summaryBlock(ctx, convID) + referenceBlock(kb, mems) + "## Latest customer message\n" + last.Content + languageNote(query)
 	text, err := s.llm.Complete(cctx, systemPrompt, turns, 1024)
 	if err != nil {
 		return nil, err
@@ -371,7 +376,7 @@ func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult,
 	warnings := draftWarnings(draft.Content, kb)
 	warnings = append(warnings, priceWarnings(draft.Content, sentByAgent(msgs))...)
 	warnings = append(warnings, unaskedModels(draft.Content, sentText(sentMessages(msgs)), kb)...)
-	// 数字来源：本会话全部往来 + 知识库 + 该客户历史（与 AI 帮我写一致）
+	// Number sources: the whole conversation + knowledge base + this customer's history (same as AI compose).
 	var src strings.Builder
 	for _, m := range msgs {
 		if m.Status == "sent" {
@@ -391,7 +396,7 @@ func (s *Server) generateDraft(ctx context.Context, convID int64) (*draftResult,
 	return &draftResult{Draft: draft, Memories: mems, KB: kb, Warnings: warnings}, nil
 }
 
-// ---------- 工具函数 ----------
+// ---------- Helpers ----------
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

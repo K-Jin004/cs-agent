@@ -5,7 +5,7 @@ import { Badge, Icon } from '../../components/ui';
 
 type Tab = 'own' | 'kb';
 
-/** 起草参考了哪些资料：本客户历史往来 / 知识库 */
+/** Which material the draft consulted: this customer's past correspondence / the knowledge base */
 export function SourcesView({ memories, kb }: { memories: Memory[]; kb: KBHit[] }) {
   const own = memories;
   const tabs: { id: Tab; label: string; n: number }[] = [
@@ -69,7 +69,7 @@ function SourceCard({ meta, text }: { meta: string; text: string }) {
   );
 }
 
-/** 润色参考了哪些"我过去的回答"（全部记住的对话，只学写法） */
+/** Which "my past replies" polishing consulted (all remembered conversations; style only) */
 export function PolishRefs({ refs }: { refs: Memory[] }) {
   const [open, setOpen] = useState(false);
   if (!refs.length) {

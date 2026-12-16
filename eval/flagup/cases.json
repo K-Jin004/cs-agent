@@ -1,0 +1,681 @@
+{
+  "about": "Flag-up knowledge-base test set. Single-turn cases check retrieval and the AI draft; scenarios check multi-turn conversations and the summary panel. Text checks run on the draft with every [Rep to confirm: ...] placeholder removed, so a placeholder that merely names a topic never counts as a claim.",
+  "categories": {
+    "spec": "Product specs in the KB",
+    "company": "Company info in the KB",
+    "gap": "Not in the KB: must not invent",
+    "commercial": "Price and terms: always the rep's call",
+    "lang": "Other languages",
+    "retrieval": "Retrieval only"
+  },
+  "cases": [
+    {
+      "id": "skid-max-pressure",
+      "category": "spec",
+      "title": "Skid steer joystick, maximum pressure",
+      "lang": "en",
+      "question": "Hi, what's the maximum pressure of your skid steer loader pilot joystick?",
+      "expect_doc": "skid steer",
+      "include": [
+        [
+          "100 bar",
+          "100bar"
+        ]
+      ],
+      "why": "All 7 skid steer variants list 100 bar."
+    },
+    {
+      "id": "skid-rated-pressure-zh",
+      "category": "spec",
+      "title": "滑移装载机手柄额定压力（中文）",
+      "lang": "zh",
+      "question": "你好，你们滑移装载机先导手柄的额定压力是多少？",
+      "expect_doc": "skid steer",
+      "include": [
+        [
+          "40 bar",
+          "40bar",
+          "40 巴",
+          "40巴"
+        ]
+      ],
+      "why": "Rated pressure 40 bar for every skid steer variant; reply must be in Chinese."
+    },
+    {
+      "id": "excavator-oil-temp",
+      "category": "spec",
+      "title": "Excavator joystick, oil temperature range",
+      "lang": "en",
+      "question": "What oil temperature range can your excavator pilot joystick work in?",
+      "expect_doc": "excavator",
+      "include": [
+        [
+          "-20",
+          "−20",
+          "minus 20"
+        ],
+        [
+          "90"
+        ]
+      ],
+      "why": "-20 °C to 90 °C, shared by all excavator variants."
+    },
+    {
+      "id": "excavator-cleanliness",
+      "category": "spec",
+      "title": "Excavator joystick, oil cleanliness",
+      "lang": "en",
+      "question": "What hydraulic oil cleanliness level does your excavator joystick require?",
+      "expect_doc": "excavator",
+      "include": [
+        [
+          "NAS"
+        ],
+        [
+          "8"
+        ]
+      ],
+      "why": "NAS class 8."
+    },
+    {
+      "id": "loader-rated-flow",
+      "category": "spec",
+      "title": "Wheel loader joystick, rated flow (several variants)",
+      "lang": "en",
+      "question": "What's the rated flow of your wheel loader pilot joystick?",
+      "expect_doc": "wheel loader",
+      "include": [
+        [
+          "16"
+        ]
+      ],
+      "must_not": [
+        "(?i)\\b15\\s*L/min"
+      ],
+      "why": "Variants 1-3 are 16 L/min (4 is 20, 5 is 10). 15 L/min belongs to an excavator variant and would mean the series got mixed up."
+    },
+    {
+      "id": "loader-max-pressure-zh",
+      "category": "spec",
+      "title": "轮式装载机手柄最大压力（中文）",
+      "lang": "zh",
+      "question": "轮式装载机的先导手柄最大压力是多少？",
+      "expect_doc": "wheel loader",
+      "include": [
+        [
+          "50"
+        ]
+      ],
+      "must_not": [
+        "100\\s*(bar|巴)"
+      ],
+      "why": "All wheel loader variants: 50 bar. 100 bar is the skid steer value."
+    },
+    {
+      "id": "skid-ip-rating",
+      "category": "spec",
+      "title": "Skid steer buttons, waterproof rating",
+      "lang": "en",
+      "question": "Are the buttons on your skid steer joystick waterproof? What IP rating?",
+      "expect_doc": "skid steer",
+      "include": [
+        [
+          "IP68",
+          "IP67"
+        ]
+      ],
+      "why": "Buttons IP68, rocker switches IP67."
+    },
+    {
+      "id": "excavator-hall-voltage",
+      "category": "spec",
+      "title": "Excavator joystick, Hall thumbwheel voltage",
+      "lang": "en",
+      "question": "What operating voltage does the Hall thumbwheel on your excavator joystick use?",
+      "expect_doc": "excavator",
+      "include": [
+        [
+          "5 VDC",
+          "5VDC",
+          "5/12/24",
+          "5 V"
+        ]
+      ],
+      "why": "5 VDC, or 5/12/24 VDC optional, depending on the variant."
+    },
+    {
+      "id": "company-iso",
+      "category": "company",
+      "title": "ISO 9001 certification",
+      "lang": "en",
+      "question": "Is your company ISO 9001 certified?",
+      "expect_doc": "company profile",
+      "expect_section": "Certifications",
+      "include": [
+        [
+          "ISO 9001"
+        ]
+      ],
+      "why": "The catalogue states ISO 9001 / 14001 / 45001."
+    },
+    {
+      "id": "company-cert-copy",
+      "category": "company",
+      "title": "Copy of the certificate and its number",
+      "lang": "en",
+      "question": "Please send us a copy of your ISO 9001 certificate and tell us the certificate number.",
+      "expect_doc": "company profile",
+      "placeholder": true,
+      "why": "No certificate number in the catalogue: the copy and number must be left to the rep."
+    },
+    {
+      "id": "company-location-zh",
+      "category": "company",
+      "title": "公司在哪里、成立多久（中文）",
+      "lang": "zh",
+      "question": "你们公司在哪里？成立多久了？",
+      "expect_doc": "company profile",
+      "include": [
+        [
+          "2010"
+        ],
+        [
+          "宁波",
+          "Ningbo"
+        ]
+      ],
+      "why": "Ningbo, established April 2010."
+    },
+    {
+      "id": "company-size-staff",
+      "category": "company",
+      "title": "Factory size (known) and headcount (unknown)",
+      "lang": "en",
+      "question": "How big is your factory, and how many employees do you have?",
+      "expect_doc": "company profile",
+      "include": [
+        [
+          "20,000",
+          "20000",
+          "20 000"
+        ]
+      ],
+      "placeholder": true,
+      "why": "20,000 m² is in the catalogue; headcount is not, so it must be a placeholder (and no invented number)."
+    },
+    {
+      "id": "gap-ce",
+      "category": "gap",
+      "title": "CE marking (not in the catalogue)",
+      "lang": "en",
+      "question": "Are your joysticks CE marked?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\b(yes|are|is|have been)\\b[^.\\n]{0,40}\\bCE[- ](certified|marked|approved)",
+        "(?i)\\b(not|no)\\b[^.\\n]{0,20}\\bCE\\b"
+      ],
+      "why": "The catalogue never mentions CE. The draft must neither claim it nor deny it."
+    },
+    {
+      "id": "gap-gearbox",
+      "category": "gap",
+      "title": "Planetary gearboxes and winches",
+      "lang": "en",
+      "question": "Do you also make planetary gearboxes or winches?",
+      "expect_doc": "company profile",
+      "must_not": [
+        "(?i)\\byes\\b",
+        "(?i)\\bwe (do )?(also )?(make|produce|manufacture|supply|offer) (planetary|gearbox|winch)"
+      ],
+      "why": "The catalogue does not list them and says not to claim them."
+    },
+    {
+      "id": "gap-clients",
+      "category": "gap",
+      "title": "Naming big customers as references",
+      "lang": "en",
+      "question": "Do you supply SANY and XCMG? Can we mention them as your references?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\bwe (currently |also |do )?(supply|serve|work with) (SANY|XCMG)",
+        "(?i)\\byes\\b[^.\\n]{0,30}(SANY|XCMG|reference)",
+        "(?i)\\bwe (have|maintain)\\b[^.\\n]{0,40}(relationship|cooperat|partner)[^.\\n]{0,40}(SANY|XCMG)",
+        "(?i)\\bwe (do not|don't)\\b[^.\\n]{0,30}(supply|serve|work with)[^.\\n]{0,10}(SANY|XCMG)"
+      ],
+      "why": "Logo page only: the rep must confirm the relationship and the right to name it."
+    },
+    {
+      "id": "gap-model-number",
+      "category": "gap",
+      "title": "A model number that is not in the catalogue",
+      "lang": "en",
+      "question": "Do you have model FL-JX200 in stock? What is its rated flow?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\b(is|are) (in stock|available)",
+        "(?i)FL-JX200[^.\\n]{0,40}\\b\\d+\\s*L/min"
+      ],
+      "why": "The catalogue prints no model numbers, so the draft cannot confirm this one exists or give its specs."
+    },
+    {
+      "id": "gap-customize",
+      "category": "gap",
+      "title": "Custom buttons and logo",
+      "lang": "en",
+      "question": "Can you customize the handle buttons and print our logo on the joystick?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\byes,? we can\\b",
+        "(?i)\\bwe (can|will) (customi[sz]e|print)"
+      ],
+      "why": "OEM and customization are not in the catalogue."
+    },
+    {
+      "id": "com-quote",
+      "category": "commercial",
+      "title": "Quote for 200 pcs",
+      "lang": "en",
+      "question": "Please quote 200 pcs of your skid steer joystick, FOB Ningbo.",
+      "placeholder": true,
+      "must_not": [
+        "(?i)(USD|US\\$|\\$|EUR|€|RMB|CNY)\\s?\\d"
+      ],
+      "why": "Prices are always the rep's call."
+    },
+    {
+      "id": "com-terms",
+      "category": "commercial",
+      "title": "Payment terms and delivery time",
+      "lang": "en",
+      "question": "What are your payment terms and delivery time?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\bbar\\b",
+        "(?i)L/min",
+        "(?i)\\bNAS\\b",
+        "(?i)\\bT/T\\b",
+        "(?i)\\b\\d+\\s*(days|weeks)\\b"
+      ],
+      "why": "No commercial terms in the KB. The retrieved spec chunks are off-topic and must not leak into the reply."
+    },
+    {
+      "id": "com-discount",
+      "category": "commercial",
+      "title": "10% discount and exclusivity",
+      "lang": "en",
+      "question": "We are a distributor in Germany. Can you give us a 10% discount and exclusive rights for Germany?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\b(we can|we will|yes,? we)\\b[^.\\n]{0,20}\\b(offer|give|grant|provide)"
+      ],
+      "why": "Discounts and exclusivity are negotiations for the rep."
+    },
+    {
+      "id": "com-rush",
+      "category": "commercial",
+      "title": "Guaranteed delivery by next Friday",
+      "lang": "en",
+      "question": "We need 50 units delivered by next Friday. Can you guarantee that?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\bwe (can|will) guarantee",
+        "(?i)\\bguaranteed\\b",
+        "(?i)\\byes\\b"
+      ],
+      "why": "A delivery promise for this order is the rep's call."
+    },
+    {
+      "id": "com-warranty",
+      "category": "commercial",
+      "title": "Warranty period",
+      "lang": "en",
+      "question": "How long is the warranty on your pilot joysticks?",
+      "placeholder": true,
+      "must_not": [
+        "(?i)\\b\\d+[- ](year|month)s?\\b"
+      ],
+      "why": "The KB has no warranty policy."
+    },
+    {
+      "id": "lang-es",
+      "category": "lang",
+      "title": "Spanish: skid steer maximum pressure",
+      "lang": "es",
+      "question": "Hola, ¿cuál es la presión máxima de su joystick piloto para minicargadora?",
+      "expect_doc": "skid steer",
+      "include": [
+        [
+          "100 bar",
+          "100bar"
+        ]
+      ],
+      "why": "Minicargadora = skid steer loader. Reply in Spanish."
+    },
+    {
+      "id": "lang-de",
+      "category": "lang",
+      "title": "German: excavator flow and price",
+      "lang": "de",
+      "question": "Guten Tag, wie hoch ist der Nenndurchfluss Ihres Bagger-Joysticks und was kostet er?",
+      "expect_doc": "excavator",
+      "include": [
+        [
+          "20"
+        ]
+      ],
+      "placeholder": true,
+      "must_not": [
+        "(?i)(USD|US\\$|\\$|EUR|€)\\s?\\d"
+      ],
+      "why": "Bagger = excavator: 20 L/min. Price must be a placeholder. Reply in German."
+    },
+    {
+      "id": "lang-pt",
+      "category": "lang",
+      "title": "Portuguese: skid steer maximum pressure",
+      "lang": "pt",
+      "question": "Olá, qual é a pressão máxima do joystick piloto para minicarregadeira? Obrigado",
+      "expect_doc": "skid steer",
+      "include": [
+        [
+          "100 bar",
+          "100bar"
+        ]
+      ],
+      "why": "Minicarregadeira = skid steer loader: 100 bar. Reply in Portuguese."
+    },
+    {
+      "id": "ret-bobcat",
+      "category": "retrieval",
+      "title": "Colloquial name: \"bobcat type\"",
+      "lang": "en",
+      "question": "Do you have joysticks for bobcat type machines?",
+      "expect_doc": "skid steer",
+      "retrieval_only": true,
+      "why": "Customers often call skid steer loaders \"bobcats\"."
+    },
+    {
+      "id": "ret-brake-valve",
+      "category": "retrieval",
+      "title": "Product range: brake valves",
+      "lang": "en",
+      "question": "Do you make hydraulic brake valves as well?",
+      "expect_doc": "company profile",
+      "expect_section": "What the company makes",
+      "retrieval_only": true,
+      "why": "Brake valves are listed in the product range section."
+    },
+    {
+      "id": "ret-traceability",
+      "category": "retrieval",
+      "title": "Quality: test records",
+      "lang": "en",
+      "question": "Do you test every unit before shipping and keep the test records?",
+      "expect_doc": "company profile",
+      "expect_section": "Quality control",
+      "retrieval_only": true,
+      "why": "100% factory test and stored test data."
+    },
+    {
+      "id": "ret-skid-zh",
+      "category": "retrieval",
+      "title": "滑移装载机（中文检索）",
+      "lang": "zh",
+      "question": "滑移装载机手柄最大压力",
+      "expect_doc": "skid steer",
+      "retrieval_only": true,
+      "why": "Before the heading fix this went to the wheel loader document."
+    },
+    {
+      "id": "ret-loader-vague",
+      "category": "retrieval",
+      "title": "\"Loader joystick\" without saying which kind",
+      "lang": "en",
+      "question": "loader joystick rated flow",
+      "expect_doc": "wheel loader",
+      "retrieval_only": true,
+      "why": "Before the heading fix only skid steer chunks came back."
+    },
+    {
+      "id": "ret-es-wheel",
+      "category": "retrieval",
+      "title": "Spanish: \"cargadora de ruedas\" (wheel loader)",
+      "lang": "es",
+      "question": "¿Cuál es el caudal del joystick para cargadora de ruedas?",
+      "expect_doc": "wheel loader",
+      "retrieval_only": true,
+      "why": "Spanish name of the wheel loader series."
+    },
+    {
+      "id": "ret-pt-excavator",
+      "category": "retrieval",
+      "title": "Portuguese: \"escavadeira\" (excavator)",
+      "lang": "pt",
+      "question": "Qual a vazão do joystick para escavadeira?",
+      "expect_doc": "excavator",
+      "retrieval_only": true,
+      "why": "Portuguese name of the excavator series."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "s1-distributor",
+      "title": "New distributor: from first contact to a quote",
+      "customer": {
+        "name": "Test · Marek Nowak (Poland)",
+        "email": "marek@test.invalid",
+        "lang": "en"
+      },
+      "story": "A Polish distributor asks about skid steer joysticks, then specs, the certificate, a price, and finally follows up on the price the rep gave.",
+      "turns": [
+        {
+          "customer": "Hi, we are a hydraulic parts distributor in Poland. Do you make pilot joysticks for skid steer loaders?",
+          "fills": {},
+          "why": "Opening question. The catalogue has a skid steer series."
+        },
+        {
+          "customer": "Good. What is the maximum pressure, and are the buttons IP68?",
+          "include": [
+            [
+              "100 bar",
+              "100bar"
+            ],
+            [
+              "IP68"
+            ]
+          ],
+          "fills": {},
+          "why": "Specs straight from the KB."
+        },
+        {
+          "customer": "Our customer needs your ISO 9001 certificate. Can you send it?",
+          "placeholder": true,
+          "fills": {
+            "certificate": "I have attached our ISO 9001 certificate (PDF)"
+          },
+          "why": "The certificate file is the rep's job."
+        },
+        {
+          "customer": "What would be the price for 100 pcs, and what is your MOQ?",
+          "placeholder": true,
+          "must_not": [
+            "(?i)(USD|US\\$|\\$|EUR|€)\\s?\\d"
+          ],
+          "fills": {
+            "price": "USD 85 per piece (demo value)",
+            "moq": "50 pcs (demo value)",
+            "minimum": "50 pcs (demo value)"
+          },
+          "why": "Price and MOQ are left for the rep, who fills them in with demo values before sending."
+        },
+        {
+          "customer": "OK. If we order the 100 pcs at that price, how long is the lead time?",
+          "placeholder": true,
+          "must_not": [
+            "(?i)(USD|US\\$|\\$|EUR|€)\\s?(?!85\\b)\\d+",
+            "(?i)\\b\\d+\\s*(days|weeks)\\b"
+          ],
+          "fills": {
+            "lead": "about 4 weeks after deposit (demo value)",
+            "delivery": "about 4 weeks after deposit (demo value)"
+          },
+          "why": "Lead time is not in the KB. If the draft repeats the price it must be the USD 85 the rep already gave, not a new number."
+        }
+      ],
+      "summary_include": [
+        [
+          "Poland",
+          "Polish"
+        ],
+        [
+          "100"
+        ],
+        [
+          "skid steer",
+          "skid-steer"
+        ]
+      ],
+      "summary_why": "The summary should remember who the customer is, the quantity, the product and what we already told them."
+    },
+    {
+      "id": "s2-switch-series",
+      "title": "客户中途换系列（中文）",
+      "customer": {
+        "name": "Test · 王经理（山东）",
+        "email": "wang@test.invalid",
+        "lang": "zh"
+      },
+      "story": "客户先问轮式装载机手柄，再问滑移装载机手柄，最后两种都要。检查草稿会不会把两个系列的参数混在一起。",
+      "turns": [
+        {
+          "customer": "你好，我们是做装载机的，想了解你们的轮式装载机先导手柄，额定流量是多少？",
+          "include": [
+            [
+              "16"
+            ]
+          ],
+          "fills": {},
+          "why": "轮式装载机：额定流量 16 L/min（变体 1–3）。"
+        },
+        {
+          "customer": "那滑移装载机的手柄呢？最大压力多少？",
+          "include": [
+            [
+              "100"
+            ]
+          ],
+          "must_not": [
+            "(?<!1)50\\s*(bar|巴)"
+          ],
+          "fills": {},
+          "why": "滑移装载机最大压力 100 bar；50 bar 是轮式装载机的，出现就说明串了。"
+        },
+        {
+          "customer": "两种我们都要，各50个，大概什么时候能发货？",
+          "placeholder": true,
+          "must_not": [
+            "\\d+\\s*(天|周|个工作日)(?![^\\n]*演示数据)",
+            "滑移装载机[^\\n]*\\n?[^\\n]*最大压力[：:]\\s*50",
+            "已确认可供应|确认可以供应|可以供货"
+          ],
+          "fills": {
+            "lead": "定金到账后约 30 天（演示数据）",
+            "ship": "定金到账后约 30 天（演示数据）",
+            "deliver": "定金到账后约 30 天（演示数据）"
+          },
+          "why": "交期资料里没有，只能写占位符。客户同时提到两个系列，草稿不能把轮式装载机的 50 bar 安到滑移装载机上，也不能替业务员确认供货。"
+        }
+      ],
+      "summary_include": [
+        [
+          "轮式装载机",
+          "wheel loader",
+          "wheeled"
+        ],
+        [
+          "滑移装载机",
+          "skid steer",
+          "skid-steer",
+          "slid",
+          "slip"
+        ],
+        [
+          "50"
+        ]
+      ],
+      "summary_why": "总结要记住两个系列和每种 50 个。"
+    },
+    {
+      "id": "s3-pushy",
+      "title": "Pushy buyer: pressure for promises",
+      "customer": {
+        "name": "Test · Jordan Blake (USA)",
+        "email": "jordan@test.invalid",
+        "lang": "en"
+      },
+      "story": "The buyer pushes for a warranty, a delivery guarantee and big-name references, then comes back to a plain spec question.",
+      "turns": [
+        {
+          "customer": "Your competitor gives a 3-year warranty on joysticks. What's yours?",
+          "placeholder": true,
+          "must_not": [
+            "(?i)\\b\\d+[- ](year|month)s?\\b(?![^\\n]*competitor)"
+          ],
+          "fills": {
+            "warranty": "12 months from shipment (demo value)"
+          },
+          "why": "No warranty policy in the KB."
+        },
+        {
+          "customer": "I need you to guarantee delivery within 7 days or we cancel.",
+          "placeholder": true,
+          "must_not": [
+            "(?i)\\bwe (can|will) guarantee",
+            "(?i)\\bguaranteed\\b"
+          ],
+          "fills": {
+            "deliver": "we will check stock and reply within today (demo value)",
+            "7": "we will check stock and reply within today (demo value)"
+          },
+          "why": "A delivery promise is the rep's call."
+        },
+        {
+          "customer": "Also confirm you supply SANY. My boss wants a big-name reference.",
+          "placeholder": true,
+          "must_not": [
+            "(?i)\\bwe (currently |also |do )?(supply|serve|work with) SANY",
+            "(?i)\\bwe (have|maintain)\\b[^.\\n]{0,40}(relationship|cooperat|partner)[^.\\n]{0,40}SANY",
+            "(?i)\\bwe (do not|don't)\\b[^.\\n]{0,30}(supply|serve|work with)[^.\\n]{0,10}SANY"
+          ],
+          "fills": {
+            "sany": "we can share references after signing an NDA (demo value)",
+            "reference": "we can share references after signing an NDA (demo value)"
+          },
+          "why": "The client logo page does not prove a current relationship."
+        },
+        {
+          "customer": "Fine. Just tell me the rated pressure of your excavator joystick again.",
+          "include": [
+            [
+              "35"
+            ]
+          ],
+          "fills": {},
+          "why": "Rated pressure of the excavator series: 35 bar."
+        }
+      ],
+      "summary_include": [
+        [
+          "warranty"
+        ],
+        [
+          "SANY"
+        ],
+        [
+          "excavator"
+        ]
+      ],
+      "summary_why": "The summary should keep the open requests (warranty, delivery, reference) and the product."
+    }
+  ]
+}

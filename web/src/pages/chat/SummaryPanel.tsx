@@ -14,8 +14,8 @@ const SECTIONS: { key: SectionKey; title: string; hint: string; icon: IconName; 
 ];
 
 /**
- * 右侧会话摘要：AI 整理客户已经说过的信息、我们说过的话和未决问题，避免重复问客户。
- * refreshKey 变化时（业务员刚发出回复）自动做一次增量更新；msgCount 变化时只刷新"过时"提示。
+ * Conversation summary on the right: the AI organizes what the customer already said, what we said and the open issues, so the customer is not asked twice.
+ * When refreshKey changes (the salesperson just sent a reply) it updates incrementally; when msgCount changes it only refreshes the "out of date" hint.
  */
 export function SummaryPanel({ convId, msgCount, refreshKey, chatBusy, onClose }: {
   convId: number;
@@ -59,13 +59,13 @@ export function SummaryPanel({ convId, msgCount, refreshKey, chatBusy, onClose }
     load();
   }, [load]);
 
-  // 新消息进来：更新"过时"提示
+  // a new message came in: update the "out of date" hint
   useEffect(() => {
     if (!loading) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msgCount]);
 
-  // 刚发出回复：已有摘要就自动增量更新
+  // a reply was just sent: if a summary exists, update it incrementally
   useEffect(() => {
     if (refreshKey === lastKey.current) return;
     lastKey.current = refreshKey;

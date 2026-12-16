@@ -1,12 +1,12 @@
-# cs-agent — Foreign-Trade Customer Service Draft Assistant
+# Repdesk — B2B Sales Reply Draft Assistant
 
-A local assistant that drafts email replies for foreign-trade sales reps.
+A local assistant that drafts email replies for B2B sales reps.
 
 Customer message → stored → AI draft → sales rep reviews / edits → sent.
 
 The core rule: **the AI never invents commercial numbers.** Prices, MOQ, lead time, payment terms, warranty and other commercial terms always appear as placeholders the rep must fill in:
 
-    [需业务员确认：unit price for 2000 pcs (history 2026-09-10: USD 8.5/pc)]
+    [Rep to confirm: unit price for 2000 pcs (History 2026-09-10: USD 8.5/pc)]
 
 Product facts (wattage, beam angle, certifications, …) found in the knowledge base or past replies are stated directly, word for word.
 
@@ -14,7 +14,7 @@ Product facts (wattage, beam angle, certifications, …) found in the knowledge 
 
 ## Running
 
-    cd cs-agent
+    cd Repdesk
     docker compose up -d                  # Postgres + pgvector on port 5433
     go mod tidy                           # first run: fetch dependencies
     ollama pull bge-m3                    # embedding model (memory + knowledge base)
@@ -60,7 +60,7 @@ The UI is a React + TypeScript + Tailwind app in `web/`. Its production build (`
 1. Create a conversation (customer name, email, language).
 2. Use **Simulate customer email** at the bottom, e.g.
    *"Hi, we are interested in your LED panel lights. Could you send us the price for 2000 pcs and the lead time?"*
-3. The AI draft should turn price and lead time into `[需业务员确认：…]` placeholders rather than making up numbers.
+3. The AI draft should turn price and lead time into `[Rep to confirm: …]` placeholders rather than making up numbers.
 4. Fill in the placeholders, optionally click **Polish filled-in draft**, then **Review & send**.
 5. The **Summary** panel on the right sums up what the customer already told you. Click **Summarize conversation** the first time; after that it updates on its own whenever you send a reply.
 6. No new customer message? Use **AI write for me**: type an instruction such as `follow up`, `yes`, or a rough draft, and the AI writes the email from the conversation context in your tone.
@@ -81,7 +81,7 @@ Other customers' memories are *not* used for drafting. The draft states product 
   - drops empty filler ("Quantity: not specified") and near-duplicates;
   - moves items the model credited to the customer into *What we said* when they were really ours (tagged "us", or their numbers appear only in our emails);
   - flags items whose numbers appear in no message.
-- Drafts and AI compose receive the verified items as a 【对话摘要】 block and are told not to ask for information the customer already gave.
+- Drafts and AI compose receive the verified items as a "Conversation summary" block and are told not to ask for information the customer already gave.
 
 **Knowledge base** — Upload `.txt` / `.md` or paste text. Documents are split heading-aware (800 chars, 100 overlap) and retrieved with hybrid search: dense vectors + Postgres full-text, fused with RRF. Includes a search-test panel.
 
@@ -116,8 +116,8 @@ Citation markers, signature placeholders and template tokens are stripped automa
 
 ## Known limitations
 
-- Chinese keyword search is weak (Postgres `simple` parser); dense retrieval still works.
-- Safety checks cover English and Chinese only.
+- Keyword search uses the Postgres `simple` parser (no stemming, no CJK word segmentation); dense retrieval covers other languages.
+- The safety checks (denials, commitments, deadlines, commercial terms) are written for English drafts only.
 - Only `.txt` / `.md` uploads; no PDF yet.
 - The summary overview sentence is not checked and can contain small inferences (e.g. a country guessed from "FOB Shenzhen"). It is shown only to the rep, never given to drafts.
 - Non-price terms like warranty in the knowledge base can still be stated directly by AI compose.

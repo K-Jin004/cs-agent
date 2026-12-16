@@ -1,3 +1,6 @@
 data/
 .env
 web/node_modules/
+.DS_Store
+# Eval output holds a copy of the company knowledge base; keep it local
+eval/flagup/results/

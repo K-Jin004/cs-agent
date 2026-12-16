@@ -1,5 +1,5 @@
-// 开发：npm run dev（5173，/api 代理到 Go 后端 8090）
-// 构建：npm run build → ../cmd/server/web/dist，由 Go 用 go:embed 打包进二进制
+// Development: npm run dev (port 5173, /api proxied to the Go backend on 8090)
+// Build: npm run build -> ../cmd/server/web/dist, packaged into the binary by Go with go:embed
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';

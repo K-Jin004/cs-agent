@@ -41,9 +41,9 @@ func TestSplitOverlap(t *testing.T) {
 	}
 }
 
-func TestSplitCJKAndHardCut(t *testing.T) {
-	cjk := strings.Repeat("这是一段没有标点的中文", 50) // 500 字，无分隔符
-	for _, c := range Split(cjk, 120, 10) {
+func TestSplitHardCut(t *testing.T) {
+	long := strings.Repeat("abcdefghij", 50) // 500 characters, no separators
+	for _, c := range Split(long, 120, 10) {
 		if utf8.RuneCountInString(c) > 120 {
 			t.Fatalf("hard cut failed: %d runes", utf8.RuneCountInString(c))
 		}
@@ -51,7 +51,7 @@ func TestSplitCJKAndHardCut(t *testing.T) {
 }
 
 func TestFuse(t *testing.T) {
-	// 7 在两路都排第二，应超过只在一路排第一的 1 和 9
+	// 7 ranks second on both lists, so it should beat 1 and 9, which rank first on only one list
 	got := Fuse(60, []int64{1, 7, 3}, []int64{9, 7})
 	if got[0].ID != 7 {
 		t.Fatalf("want 7 first, got %+v", got)

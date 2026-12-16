@@ -20,7 +20,7 @@ function initialView(): View {
     const v = localStorage.getItem('view');
     if (v === 'chat' || v === 'memory' || v === 'kb') return v;
   } catch {
-    /* 隐私模式等 */
+    /* private mode etc. */
   }
   return 'chat';
 }
@@ -28,7 +28,7 @@ function initialView(): View {
 export function App() {
   const [view, setView] = useState<View>(initialView);
 
-  // 浏览器前进/后退或手动改 #hash 时同步切换页面
+  // switch pages in step with the browser back/forward buttons or a manual #hash change
   useEffect(() => {
     const h = () => setView(initialView());
     window.addEventListener('hashchange', h);
@@ -52,7 +52,7 @@ export function App() {
             <Icon name="mail" className="h-4 w-4" />
           </span>
           <span className="text-sm font-bold tracking-wide text-bone">
-            CS<span className="text-glow text-lime">Agent</span>
+            Rep<span className="text-glow text-lime">desk</span>
           </span>
         </div>
         <nav className="mt-3 flex-1 space-y-1 px-3">

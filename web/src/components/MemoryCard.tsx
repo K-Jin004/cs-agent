@@ -1,9 +1,9 @@
 import { fmtDate, type Memory } from '../lib/api';
 import { Avatar, Icon } from './ui';
 
-/** 一条记忆：把"客户（日期）：… / 业务员（日期）：…"拆成两段显示 */
+/** One memory: splits "Customer (date): … / Rep (date): …" into two blocks for display */
 export function MemoryCard({ m, contact, onDelete }: { m: Memory; contact?: { name: string; email?: string }; onDelete: () => void }) {
-  const parts = m.content.split(/\n(?=业务员（)/);
+  const parts = m.content.split(/\n(?=Rep \()/);
   return (
     <div className="anim-fade-up group panel p-4 transition-colors hover:border-smoke">
       <div className="mb-3 flex items-center gap-2.5">
@@ -22,14 +22,14 @@ export function MemoryCard({ m, contact, onDelete }: { m: Memory; contact?: { na
       </div>
       <div className="space-y-2">
         {parts.map((p, i) => {
-          const agent = p.startsWith('业务员（');
-          const label = p.match(/^(客户|业务员)（([^）]*)）[:：]/);
+          const agent = p.startsWith('Rep (');
+          const label = p.match(/^(Customer|Rep) \(([^)]*)\):\s*/);
           const body = label ? p.slice(label[0].length) : p;
           return (
             <div key={i} className={agent ? 'rounded-lg border border-lime/15 bg-lime/[0.05] px-3 py-2' : 'rounded-lg bg-graphite/60 px-3 py-2'}>
               {label && (
                 <div className={agent ? 'mb-1 text-[11px] font-medium text-lime/80' : 'mb-1 text-[11px] font-medium text-fog'}>
-                  {label[1] === '客户' ? 'Customer asked' : 'We replied'} · {label[2]}
+                  {label[1] === 'Customer' ? 'Customer asked' : 'We replied'} · {label[2]}
                 </div>
               )}
               <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-mist">{body.trim()}</div>

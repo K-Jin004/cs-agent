@@ -16,7 +16,7 @@ type KBDocument struct {
 	ChunkList []KBHit   `json:"chunk_list,omitempty"`
 }
 
-// KBHit 知识库分块（检索命中时带距离和融合分）。
+// KBHit is a knowledge-base chunk (with the distance and the fusion score when it is a retrieval hit).
 type KBHit struct {
 	ID       int64   `json:"id"`
 	DocID    int64   `json:"doc_id"`
@@ -25,10 +25,10 @@ type KBHit struct {
 	Content  string  `json:"content"`
 	Distance float64 `json:"distance"`
 	Score    float64 `json:"score"`
-	Via      string  `json:"via,omitempty"` // 命中路数：向量 / 关键词 / 向量+关键词
+	Via      string  `json:"via,omitempty"` // which paths hit: vector / keyword / vector+keyword
 }
 
-// CreateKBDocument 在一个事务里写入文档和全部分块向量。
+// CreateKBDocument writes the document and all chunk vectors in one transaction.
 func (s *Store) CreateKBDocument(ctx context.Context, title, source, content string, chunks []string, vecs [][]float32) (*KBDocument, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -95,16 +95,16 @@ func (s *Store) GetKBDocument(ctx context.Context, id int64) (*KBDocument, error
 }
 
 func (s *Store) DeleteKBDocument(ctx context.Context, id int64) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM kb_documents WHERE id=$1`, id) // 分块级联删除
+	_, err := s.pool.Exec(ctx, `DELETE FROM kb_documents WHERE id=$1`, id) // chunks are deleted by cascade
 	return err
 }
 
-// KBDenseIDs 稠密检索：按余弦距离取前 k 个分块。
+// KBDenseIDs is dense retrieval: the top k chunks by cosine distance.
 func (s *Store) KBDenseIDs(ctx context.Context, vec []float32, k int) ([]int64, error) {
 	return s.ids(ctx, `SELECT id FROM kb_chunks ORDER BY embedding <=> $1::vector LIMIT $2`, vecLiteral(vec), k)
 }
 
-// KBKeywordIDs 关键词检索：tsquery 由调用方构造（词之间 OR），按 ts_rank_cd 排序。
+// KBKeywordIDs is keyword retrieval: the tsquery is built by the caller (words joined with OR) and sorted by ts_rank_cd.
 func (s *Store) KBKeywordIDs(ctx context.Context, tsquery string, k int) ([]int64, error) {
 	if tsquery == "" {
 		return nil, nil
@@ -131,7 +131,7 @@ func (s *Store) ids(ctx context.Context, sql string, args ...any) ([]int64, erro
 	return out, rows.Err()
 }
 
-// KBChunksByIDs 取分块详情及其与查询向量的距离。
+// KBChunksByIDs fetches chunk details and their distance to the query vector.
 func (s *Store) KBChunksByIDs(ctx context.Context, ids []int64, vec []float32) (map[int64]KBHit, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT c.id, c.doc_id, d.title, c.seq, c.content, c.embedding <=> $2::vector
@@ -152,7 +152,7 @@ func (s *Store) KBChunksByIDs(ctx context.Context, ids []int64, vec []float32) (
 	return out, rows.Err()
 }
 
-// ---------- 记忆总览 ----------
+// ---------- Memory overview ----------
 
 type MemoryRow struct {
 	Memory
@@ -160,7 +160,7 @@ type MemoryRow struct {
 	ContactEmail string `json:"contact_email"`
 }
 
-// ListAllMemories 所有客户的记忆（记忆页用），最新在前。
+// ListAllMemories lists every customer's memories (for the memory page), newest first.
 func (s *Store) ListAllMemories(ctx context.Context) ([]MemoryRow, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT m.id, m.conversation_id, m.content, m.created_at, ct.id, ct.name, ct.email
@@ -181,9 +181,9 @@ func (s *Store) ListAllMemories(ctx context.Context) ([]MemoryRow, error) {
 	return out, rows.Err()
 }
 
-// RecentAgentReplies 业务员在【其他会话】里最近实际发出的回复，用作"我的语气"示例。
-// 不取本会话：本会话内容已在对话记录里，再当示例会被模型照抄（例如跟进时重复上一封邮件）。
-// 只取业务员真正改写过的回复（edit_ratio >= minEdit），原样发出的 AI 草稿不算"我的语气"。
+// RecentAgentReplies returns the replies the salesperson most recently sent in OTHER conversations, used as "my tone" examples.
+// This conversation is excluded: it is already in the conversation log, and as an example the model would copy it (for example repeating the previous email in a follow-up).
+// Only replies the salesperson actually rewrote (edit_ratio >= minEdit) are taken; an AI draft sent as is does not count as "my tone".
 func (s *Store) RecentAgentReplies(ctx context.Context, convID int64, limit, minChars int, minEdit float64) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT content FROM messages

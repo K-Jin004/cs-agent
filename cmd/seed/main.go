@@ -1,9 +1,9 @@
-// seed 写入示例数据：知识库资料 + 已发出的示例对话（存为记忆）。不调用聊天模型，只用嵌入模型。
+// seed writes sample data: knowledge-base documents + sample conversations already sent (saved as memories). It does not call the chat model, only the embedding model.
 //
-//	go run ./cmd/seed                         # 默认 seed/general-cs.json
+//	go run ./cmd/seed                         # defaults to seed/general-cs.json
 //	go run ./cmd/seed -file seed/other.json
 //
-// 重复运行是安全的：同标题的资料、同邮箱客户的示例对话已存在就跳过。
+// Running it again is safe: a document with the same title, or a sample conversation for a customer with the same email, is skipped when it already exists.
 package main
 
 import (
@@ -61,7 +61,7 @@ func main() {
 	}
 	defer st.Close()
 	emb := llm.NewOllamaEmbedder(env("OLLAMA_URL", "http://127.0.0.1:11434"), env("EMBED_MODEL", "bge-m3"))
-	srv := api.New(st, llm.NewOllama("", ""), emb) // 不需要聊天模型
+	srv := api.New(st, llm.NewOllama("", ""), emb) // no chat model needed
 
 	docs, err := st.ListKBDocuments(ctx)
 	if err != nil {

@@ -6,14 +6,14 @@ import (
 	"fmt"
 )
 
-// SeedMessage 示例对话里的一条消息。Sender 只能是 customer 或 agent（业务员已发出的回复）。
+// SeedMessage is one message of a sample conversation. Sender must be customer or agent (a reply the salesperson has already sent).
 type SeedMessage struct {
 	Sender  string
 	Content string
 }
 
-// SeedConversation 写入一段示例对话（不调用 LLM），并打开"记住这次对话"把业务员的回复存成记忆。
-// 返回会话 id 和新存的记忆条数。只供 cmd/seed 使用。
+// SeedConversation writes a sample conversation (no LLM call) and switches on "Remember this conversation" so the salesperson's replies are saved as memories.
+// It returns the conversation id and the number of newly saved memories. Only used by cmd/seed.
 func (s *Server) SeedConversation(ctx context.Context, name, email, lang string, msgs []SeedMessage) (int64, int, error) {
 	if s.embed == nil || !s.embed.Enabled() {
 		return 0, 0, errors.New("embedding model not configured (EMBED_MODEL)")

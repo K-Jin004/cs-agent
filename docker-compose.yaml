@@ -1,3 +1,4 @@
+name: cs-agent   # pinned: the data volume is cs-agent_csdata, whatever this folder is called
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -6,7 +7,7 @@ services:
       POSTGRES_PASSWORD: cs
       POSTGRES_DB: cs
     ports:
-      - "5433:5432"   # 5433 避免与 Chatwoot/Nexus 的 5432 冲突
+      - "5433:5432"   # 5433 avoids a clash with the 5432 used by Chatwoot/Nexus
     volumes:
       - csdata:/var/lib/postgresql/data
 volumes:

@@ -15,22 +15,22 @@ import (
 )
 
 const (
-	kbChunkSize    = 800 // 字符
-	kbChunkOverlap = 100 // 字符
+	kbChunkSize    = 800 // characters
+	kbChunkOverlap = 100 // characters
 	kbMaxDocChars  = 200_000
 	kbEmbedBatch   = 16
-	kbRecallEach   = 10   // 每路检索取前 10
-	kbTopN         = 4    // 融合后放进草稿的分块数
-	kbRRFK         = 60.0 // RRF 平滑常数
-	// 融合后再按向量距离过滤，挡掉只靠常见词命中的无关块。实测：相关问题的命中在 0.23–0.52，
-	// 付款/物流这类与资料无关的问题最近的块在 0.54–0.59，所以 0.55 只挡掉明显无关的；剩下的边界情况靠 prompt 和 unaskedModels 兜底。
+	kbRecallEach   = 10   // top 10 from each retrieval path
+	kbTopN         = 4    // number of chunks put into the draft after fusion
+	kbRRFK         = 60.0 // RRF smoothing constant
+	// After fusion, filter by vector distance to drop unrelated chunks that matched only on common words. Measured: hits for relevant questions are 0.23-0.52,
+	// while for questions unrelated to the material (payment, shipping) the nearest chunk is 0.54-0.59, so 0.55 only blocks the clearly unrelated; the remaining borderline cases are covered by the prompt and unaskedModels.
 	kbMaxDist = 0.55
 )
 
-// ---------- 文档管理 ----------
+// ---------- Document management ----------
 
 // createKBDocument POST /api/kb/documents {"title","source","content"}
-// 前端读取 .txt/.md 文件内容或直接粘贴文本后提交。
+// The frontend reads the contents of a .txt/.md file, or takes pasted text, and submits it.
 func (s *Server) createKBDocument(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Title   string `json:"title"`
@@ -62,7 +62,7 @@ func (s *Server) createKBDocument(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, doc)
 }
 
-// AddKBDocument 切块、向量化并保存一份资料（接口和 cmd/seed 共用）。
+// AddKBDocument chunks, embeds and saves a document (shared by the API and cmd/seed).
 func (s *Server) AddKBDocument(ctx context.Context, title, source, content string) (*store.KBDocument, error) {
 	if s.embed == nil || !s.embed.Enabled() {
 		return nil, errors.New("embedding model not configured (EMBED_MODEL)")
@@ -115,7 +115,7 @@ func (s *Server) deleteKBDocument(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// kbSearchTest POST /api/kb/search {"query"} —— 知识库页的"检索测试"，看某个问题能命中哪些资料。
+// kbSearchTest POST /api/kb/search {"query"} powers the "retrieval test" on the knowledge-base page: which documents a question hits.
 func (s *Server) kbSearchTest(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Query string `json:"query"`
@@ -132,9 +132,9 @@ func (s *Server) kbSearchTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, hits)
 }
 
-// ---------- 混合检索 ----------
+// ---------- Hybrid retrieval ----------
 
-// searchKB 稠密检索 + 关键词检索 → RRF 融合 → 按向量距离过滤 → 取前 kbTopN。
+// searchKB: dense retrieval + keyword retrieval -> RRF fusion -> filter by vector distance -> take the top kbTopN.
 func (s *Server) searchKB(ctx context.Context, query string) ([]store.KBHit, error) {
 	if s.embed == nil || !s.embed.Enabled() {
 		return nil, nil
@@ -205,8 +205,8 @@ var stopwords = map[string]bool{
 	"a": true, "an": true, "be": true, "me": true, "us": true, "or": true, "if": true, "at": true, "by": true,
 }
 
-// keywordQuery 把客户来信拆成词，用 OR 拼成 tsquery（'ip65' | '36w' | ...）。
-// 只保留字母数字，避免 tsquery 语法注入；中文连续字符会成为一个词，'simple' 分词对中文效果有限。
+// keywordQuery splits the customer message into words and joins them with OR into a tsquery ('ip65' | '36w' | ...).
+// Only letters and digits are kept, to prevent tsquery syntax injection.
 func keywordQuery(q string) string {
 	seen := map[string]bool{}
 	var terms []string
@@ -225,9 +225,9 @@ func keywordQuery(q string) string {
 	return strings.Join(terms, " | ")
 }
 
-// ---------- 记忆总览 ----------
+// ---------- Memory overview ----------
 
-// listAllMemories GET /api/memories —— 记忆页：所有客户的记忆。
+// listAllMemories GET /api/memories is the memory page: every customer's memories.
 func (s *Server) listAllMemories(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.ListAllMemories(r.Context())
 	if err != nil {

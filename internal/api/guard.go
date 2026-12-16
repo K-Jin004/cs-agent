@@ -8,29 +8,45 @@ import (
 	"cs-agent/internal/store"
 )
 
-// 否认类说法（"我们没有 / 不生产 / 不能"）比编数字更危险：会直接替公司拒掉生意。
-// 小模型不一定遵守 prompt，所以用代码找出这类句子提醒业务员核对，不自动改写。
+// Denials ("we do not have / do not make / cannot") are more dangerous than a made-up number: they turn business away on the company's behalf.
+// Small models do not always obey the prompt, so code finds such sentences and asks the salesperson to check them; it never rewrites them.
 var negationRe = regexp.MustCompile(`(?i)\b(we|i)\s+(do not|don't|cannot|can't|are not able to|are unable to|no longer|currently do not)\b` +
 	`|\bnot\s+(currently\s+)?(available|manufactured?|produced?|made|offered|supplied)\b` +
 	`|\bdo(es)?\s+not\s+(currently\s+)?(have|offer|make|manufacture|produce|supply)\b` +
-	`|\bno\s+[\w-]+(\s+[\w-]+)?\s+in our\b` +
-	`|我们没有|不提供|不生产|无法提供|不能做`)
+	`|\bno\s+[\w-]+(\s+[\w-]+)?\s+in our\b`)
 
-var negWordRe = regexp.MustCompile(`(?i)\b(not|no|don't|cannot)\b|没有|不`)
+var negWordRe = regexp.MustCompile(`(?i)\b(not|no|don't|cannot)\b`)
 
-// 替业务员做出的承诺（报价仍有效、保证……）也要提醒。
-var commitmentRe = regexp.MustCompile(`(?i)\b(remains? valid|still valid|is valid (?:until|for)|price remains|we guarantee|guaranteed)\b|报价(?:仍然|依然)?有效|保证`)
+// Promises made on the salesperson's behalf (quote still valid, guarantees...) are flagged too.
+var commitmentRe = regexp.MustCompile(`(?i)\b(remains? valid|still valid|is valid (?:until|for)|price remains|we guarantee|guaranteed)\b`)
 
-// 替业务员承诺期限或结果（"within 24 hours"、"we'll resolve it"、"No further action needed"）：
-// 业务员没答应过的期限和结果，客户会当真。
+// Deadlines or outcomes promised on the salesperson's behalf ("within 24 hours", "we'll resolve it", "No further action needed"):
+// the customer will take a deadline or outcome the salesperson never agreed to as real.
 var deadlineRe = regexp.MustCompile(`(?i)\bwithin\s+(?:the\s+next\s+)?(?:\d+|an?|one|two|three|few|24|48)\s*(?:-\s*\d+\s*)?(?:business\s+|working\s+)?(?:minutes?|hours?|days?|weeks?)\b` +
 	`|\bby\s+(?:tomorrow|tonight|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:the\s+)?end\s+of\s+(?:the\s+)?(?:day|week|month))\b` +
 	`|\b(?:we|i)(?:'ll|\s+will)\s+(?:resolve|fix|refund|ship|deliver|replace|reimburse|compensate|credit)\b` +
 	`|\b(?:we|i)(?:'ll|\s+will)\s+get\s+back\s+to\s+you\s+(?:within|by|in|tomorrow|today)\b` +
-	`|\bno\s+further\s+action\s+(?:is\s+)?(?:needed|required)\b` +
-	`|\d+\s*(?:个)?(?:小时|天|个工作日)内|(?:明天|今天|本周)(?:内)?(?:发货|回复|解决|处理)|我们会(?:解决|退款|发货|补发|赔偿)`)
+	`|\bno\s+further\s+action\s+(?:is\s+)?(?:needed|required)\b`)
 
-// draftWarnings 返回草稿里需要业务员特别核对的句子。
+// Claims about a relationship with a named company ("we supply SANY", "we have a cooperative relationship with XCMG",
+// "we do not work with SANY"). A logo page or reference list does not prove a current relationship, and naming a customer may
+// need their permission, so the salesperson must confirm. The name has to start with a capital letter after the verb.
+var relationshipRe = regexp.MustCompile(`(?i:\b(?:we|our company|our factory)\b[^.\n]{0,40}?\b(?:supply|supplies|supplied|supplying|serve|serves|served|serving|work(?:s|ed|ing)? with|cooperat\w*|partner\w*|relationship)\b|\bour\s+(?:main\s+)?(?:customers?|clients?|partners?)\s+(?:include|are)\b)[^.\n]{0,40}?\b([A-Z][A-Za-z0-9&-]{2,})`)
+
+// Capitalized words that are not another company's name (our own name, places, standards, units).
+var notCompany = map[string]bool{"We": true, "Our": true, "The": true, "This": true, "These": true, "Flag-up": true, "Flag-Up": true,
+	"Ningbo": true, "China": true, "Chinese": true, "Zhejiang": true, "ISO": true, "NAS": true, "VDC": true, "OEM": true, "Rep": true}
+
+func relationshipClaim(line string) string {
+	for _, m := range relationshipRe.FindAllStringSubmatch(line, -1) {
+		if !notCompany[m[1]] && !strings.HasPrefix(m[1], "IP") {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// draftWarnings returns the sentences in the draft that the salesperson should check carefully.
 func draftWarnings(draft string, kb []store.KBHit) []string {
 	var out []string
 	for _, line := range sentences(placeholderRe.ReplaceAllString(draft, "")) {
@@ -39,6 +55,10 @@ func draftWarnings(draft string, kb []store.KBHit) []string {
 		}
 		if m := deadlineRe.FindString(line); m != "" && !kbSays(kb, m) {
 			out = append(out, "The draft promises a deadline or outcome on your behalf. Make sure you can keep it: "+line)
+		}
+		if name := relationshipClaim(line); name != "" {
+			out = append(out, fmt.Sprintf("The draft states a business relationship with %s. A logo or reference list is not proof: confirm it is current and that you may name them: %s", name, line))
+			continue // a denial of the same relationship is covered by this warning
 		}
 		if !negationRe.MatchString(line) {
 			continue
@@ -52,7 +72,7 @@ func draftWarnings(draft string, kb []store.KBHit) []string {
 	return out
 }
 
-// supportedNegation 粗略判断：有某段资料本身含否定词，且与该句共享至少 2 个关键词。
+// supportedNegation is a rough test: some passage itself contains a negation word and shares at least 2 keywords with the sentence.
 func supportedNegation(line string, kb []store.KBHit) bool {
 	terms := strings.Split(keywordQuery(line), " | ")
 	for _, h := range kb {
@@ -73,11 +93,11 @@ func supportedNegation(line string, kb []store.KBHit) bool {
 	return false
 }
 
-var sentenceEnd = regexp.MustCompile(`[.!?。！？]\s+|\n+`)
+var sentenceEnd = regexp.MustCompile(`[.!?]\s+|\n+`)
 
-// sentences 按行和句末标点切句（只判断含否定词的那一句，避免同一行的其他句子被当成依据）。
+// sentences splits text by line and sentence-ending punctuation (only the sentence containing the negation is judged, so other sentences on the same line are not taken as support).
 func sentences(s string) []string {
-	s = strings.NewReplacer("’", "'", "‘", "'").Replace(s) // 弯撇号 don’t → don't，否定检测才认得
+	s = strings.NewReplacer("’", "'", "‘", "'").Replace(s) // curly apostrophe don’t -> don't, so negation detection recognizes it
 	var out []string
 	for _, p := range sentenceEnd.Split(s, -1) {
 		p = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(p), "-•* "))
@@ -88,9 +108,9 @@ func sentences(s string) []string {
 	return out
 }
 
-// ---------- 价格检查 ----------
-// 金额/折扣只能来自业务员自己：指示里写的，或已经发给这个客户的消息。
-// 知识库价格表、其他会话的记忆都只是内部参考，出现在草稿正文里就要提醒。
+// ---------- Price check ----------
+// Amounts and discounts may only come from the salesperson: written in the instruction, or in a message already sent to this customer.
+// Knowledge-base price lists and memories from other conversations are internal reference only; if they show up in the draft body, warn.
 var moneyRe = regexp.MustCompile(`(?i)(?:USD|US\$|EUR|RMB|CNY|\$|€|¥)\s?\d[\d,]*(?:\.\d+)?` +
 	`|\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR|RMB|CNY|/\s?pcs?\b|/\s?piece|/\s?unit|per (?:pc|pcs|piece|unit))` +
 	`|\d+(?:\.\d+)?\s?%\s*(?:discount|off)`)
@@ -110,7 +130,7 @@ func priceWarnings(draft, trusted string) []string {
 	return out
 }
 
-// sentByAgent 本会话里业务员已经发给客户的内容（价格检查的可信来源）。
+// sentByAgent is what the salesperson has already sent to the customer in this conversation (the trusted source for the price check).
 func sentByAgent(msgs []store.Message) string {
 	var b strings.Builder
 	for _, m := range msgs {
@@ -121,21 +141,21 @@ func sentByAgent(msgs []store.Message) string {
 	return b.String()
 }
 
-// 模型常在结尾加 "[Your Name]" 之类的英文占位行；署名由业务员自己的邮箱签名负责，直接删掉。
+// The model often adds a line like "[Your Name]" at the end; the signature is the salesperson's own email signature, so such lines are simply removed.
 var signaturePlaceholderRe = regexp.MustCompile(`(?m)^[ \t]*\[(?:Your|Sales|Company|Name|Title|Phone|Email|Contact)[^\]\n]*\][ \t]*\n?`)
 
 func stripSignaturePlaceholders(s string) string {
 	return strings.TrimSpace(signaturePlaceholderRe.ReplaceAllString(s, ""))
 }
 
-// modelCodeRe 型号：字母 + 数字，如 DL-6060、WP-36、X200。
+// modelCodeRe matches model codes: letters + digits, such as DL-6060, WP-36, X200.
 var modelCodeRe = regexp.MustCompile(`\b[A-Z]{1,5}-?\d{2,5}[A-Z]?\b`)
 
-// strongKBDist 与问题足够相关的知识库片段（实测相关问题的最佳命中在 0.23–0.45）。
+// strongKBDist marks knowledge-base chunks that are relevant enough to the question (measured: the best hit for a relevant question is 0.23-0.45).
 const strongKBDist = 0.45
 
-// unaskedModels 草稿（含占位符里的提示）提到的型号，既不在对话里、也不在足够相关的资料里：
-// 通常是模型把只沾边的检索资料当成了答案（例如客户问付款，草稿却讲某型号的认证和价格）。
+// unaskedModels returns model codes the draft mentions (including hints inside placeholders) that are neither in the conversation nor in sufficiently relevant material:
+// usually the model took loosely related retrieved material as the answer (for example the customer asked about payment and the draft talks about a model's certification and price).
 func unaskedModels(draft, conversation string, kb []store.KBHit) []string {
 	support := conversation
 	for _, h := range kb {
@@ -156,7 +176,7 @@ func unaskedModels(draft, conversation string, kb []store.KBHit) []string {
 	return out
 }
 
-// kbSays 知识库里原样写着这个说法（例如通用政策"within 30 days"），草稿照搬它就不算替业务员新做的承诺。
+// kbSays reports whether the knowledge base states this phrase verbatim (for example the general policy "within 30 days"); copying it is not a new commitment made on the salesperson's behalf.
 func kbSays(kb []store.KBHit, phrase string) bool {
 	p := strings.ToLower(strings.Join(strings.Fields(phrase), " "))
 	for _, h := range kb {

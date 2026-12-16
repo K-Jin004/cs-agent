@@ -17,13 +17,13 @@ import (
 
 const (
 	recallTopK    = 3
-	recallMaxDist = 0.55 // 余弦距离阈值，超过视为不相关（bge-m3 经验值，需用真实数据再调）
-	styleTopK     = 3    // 润色时参考的"我过去的回答"条数
+	recallMaxDist = 0.55 // cosine-distance threshold; anything above is treated as unrelated (a bge-m3 rule of thumb, to be re-tuned on real data)
+	styleTopK     = 3    // number of "my past replies" consulted when polishing
 	styleMaxDist  = 0.55
 )
 
-// remember 把"这条业务员回复之前、上一条业务员回复之后的客户来信 + 这条回复"存成一条记忆。
-// 只在会话打开了"记住这次对话"时生效，只记录业务员审核发出的内容。返回是否新存了一条。
+// remember saves "the customer messages before this salesperson reply and after the previous one + this reply" as one memory.
+// It only takes effect when the conversation has "Remember this conversation" on, and only records what the salesperson reviewed and sent. It returns whether a new memory was saved.
 func (s *Server) remember(ctx context.Context, convID, replyID int64) (bool, error) {
 	conv, err := s.store.GetConversation(ctx, convID)
 	if err != nil {
@@ -68,10 +68,10 @@ func (s *Server) remember(ctx context.Context, convID, replyID int64) (bool, err
 	var b strings.Builder
 	sourceIDs := []int64{}
 	for _, m := range customer {
-		fmt.Fprintf(&b, "客户（%s）：%s\n", m.CreatedAt.Format("2006-01-02"), m.Content)
+		fmt.Fprintf(&b, "Customer (%s): %s\n", m.CreatedAt.Format("2006-01-02"), m.Content)
 		sourceIDs = append(sourceIDs, m.ID)
 	}
-	fmt.Fprintf(&b, "业务员（%s）：%s", reply.CreatedAt.Format("2006-01-02"), reply.Content)
+	fmt.Fprintf(&b, "Rep (%s): %s", reply.CreatedAt.Format("2006-01-02"), reply.Content)
 	sourceIDs = append(sourceIDs, reply.ID)
 	content := b.String()
 
@@ -88,10 +88,10 @@ func (s *Server) remember(ctx context.Context, convID, replyID int64) (bool, err
 	return true, nil
 }
 
-// ---------- 记忆接口 ----------
+// ---------- Memory API ----------
 
 // setRemember POST /api/conversations/{id}/remember {"remember":true|false}
-// 打开时立即把本会话已发出的回复补存为记忆（相当于 nexus-agent 的"记住一次对话"）。
+// When switched on, replies already sent in this conversation are saved as memories right away (like "remember a conversation" in nexus-agent).
 func (s *Server) setRemember(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -136,7 +136,7 @@ func (s *Server) setRemember(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"remember": in.Remember, "saved": saved})
 }
 
-// listMemories GET /api/conversations/{id}/memories —— 该会话所属客户的全部记忆。
+// listMemories GET /api/conversations/{id}/memories returns all memories of the customer this conversation belongs to.
 func (s *Server) listMemories(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -168,9 +168,9 @@ func (s *Server) deleteMemory(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// recall 起草用：只检索【该客户】过去会话里的问答，保持对这个客户说法前后一致。
-// 其他客户的记忆不参与起草（那是别人的条件），只在润色时作为语气和回答方式的参考，见 styleRefs。
-// 失败返回空，不阻塞草稿。
+// recall is for drafting: it only searches Q&A from THIS customer's past conversations, to stay consistent with what was said to them.
+// Other customers' memories do not take part in drafting (those are someone else's terms); they are used only as tone and answering-style references when polishing, see styleRefs.
+// On failure it returns nothing and does not block the draft.
 func (s *Server) recall(ctx context.Context, convID int64, query string) []store.Memory {
 	vec, conv := s.embedQuery(ctx, convID, query)
 	if vec == nil {
@@ -184,8 +184,8 @@ func (s *Server) recall(ctx context.Context, convID int64, query string) []store
 	return mems
 }
 
-// styleRefs 润色用：在【全部】记住的对话里找类似问题，看业务员当时是怎么回答的。
-// 只用来学语气和回答方式；其他客户的金额、百分比和客户名先遮掉。
+// styleRefs is for polishing: it looks through ALL remembered conversations for similar questions to see how the salesperson answered then.
+// It is used only to learn tone and answering style; other customers' amounts, percentages and names are masked first.
 func (s *Server) styleRefs(ctx context.Context, convID int64, query string) []store.Memory {
 	vec, conv := s.embedQuery(ctx, convID, query)
 	if vec == nil {
@@ -231,38 +231,38 @@ func (s *Server) embedQuery(ctx context.Context, convID int64, query string) ([]
 
 var percentRe = regexp.MustCompile(`\d+(?:\.\d+)?\s?%`)
 
-// maskOtherCustomer 遮盖其他客户记忆里的价格、百分比条款和客户名字。
+// maskOtherCustomer masks prices, percentage terms and customer names in other customers' memories.
 func maskOtherCustomer(content, contactName string) string {
-	content = moneyRe.ReplaceAllString(content, "[该客户的价格，已隐藏]")
-	content = percentRe.ReplaceAllString(content, "[已隐藏]")
+	content = moneyRe.ReplaceAllString(content, "[that customer's price, hidden]")
+	content = percentRe.ReplaceAllString(content, "[hidden]")
 	for _, n := range strings.Fields(strings.NewReplacer("(", " ", ")", " ", ",", " ").Replace(contactName)) {
 		if len([]rune(n)) < 2 {
 			continue
 		}
 		re := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(n) + `\b`)
-		content = re.ReplaceAllString(content, "[客户]")
+		content = re.ReplaceAllString(content, "[customer]")
 	}
 	return content
 }
 
-// referenceBlock 拼成放在客户来信前面的参考资料段：【知识库】+【历史往来】（只有该客户自己的）。
-// 没有内容时明确写"无"，让模型知道没有可用的已知事实。
+// referenceBlock builds the reference section placed before the customer message: ## Knowledge base + ## Past correspondence (this customer's own only).
+// When there is nothing it says "None" explicitly, so the model knows there are no known facts to rely on.
 func referenceBlock(kb []store.KBHit, mems []store.Memory) string {
 	var b strings.Builder
 	if len(kb) == 0 {
-		b.WriteString("【知识库】无\n")
+		b.WriteString("## Knowledge base\nNone\n\n")
 	} else {
-		b.WriteString("【知识库】\n")
+		b.WriteString("## Knowledge base\n")
 		for i, h := range kb {
-			fmt.Fprintf(&b, "[资料%d]《%s》\n%s\n\n", i+1, h.DocTitle, h.Content)
+			fmt.Fprintf(&b, "[Doc %d] \"%s\"\n%s\n\n", i+1, h.DocTitle, h.Content)
 		}
 	}
 	if len(mems) == 0 {
-		b.WriteString("【历史往来】无\n\n")
+		b.WriteString("## Past correspondence\nNone\n\n")
 	} else {
-		b.WriteString("【历史往来】（与该客户）\n")
+		b.WriteString("## Past correspondence (with this customer)\n")
 		for i, m := range mems {
-			fmt.Fprintf(&b, "[历史%d]\n%s\n\n", i+1, m.Content)
+			fmt.Fprintf(&b, "[History %d]\n%s\n\n", i+1, m.Content)
 		}
 	}
 	return b.String()

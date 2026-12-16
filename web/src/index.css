@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* 设计语言沿用 nexus-agent：四级黑底 + 荧光绿主色，低饱和灰阶分层 */
+/* Design language follows nexus-agent: four levels of black background + neon green primary, layered with low-saturation grays */
 @theme {
   --color-void: #08090a;
   --color-carbon: #0f1011;
@@ -32,7 +32,7 @@
   button:disabled { cursor: default; }
 }
 
-/* Tailwind v4：可被 @apply 复用的组件类用 @utility 定义 */
+/* Tailwind v4: component classes that can be reused through @apply are defined with @utility */
 @utility panel {
   @apply rounded-xl border border-smoke/60 bg-obsidian;
 }

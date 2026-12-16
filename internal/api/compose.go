@@ -16,52 +16,52 @@ import (
 	"cs-agent/internal/store"
 )
 
-// 业务员主动起草：客户没有新来信时，业务员给一句指示（"follow up"、"催付款"）或一段粗稿，
-// AI 结合对话记录、知识库、该客户记忆和业务员自己的语气写成邮件草稿。
+// Salesperson-initiated drafting: when the customer has sent nothing new, the salesperson gives a short instruction ("follow up", "chase payment") or a rough draft,
+// and the AI writes an email draft from the conversation log, the knowledge base, this customer's memory and the salesperson's own tone.
 
-const composePrompt = `你是外贸业务员的写信助手。业务员现在要主动给客户发一封邮件（客户不一定有新来信）。
-用户消息里有：【业务员的指示】【对话记录】【历史往来】（与该客户的过往回复）、
-【知识库】（公司资料，核对产品事实）、【我的语气示例】，可能还有【对话摘要】（客户已经提供过的信息，不要再问客户）。
-参考顺序：业务员的指示 > 对话记录 > 历史往来 > 知识库。
+const composePrompt = `You are a letter-writing assistant for a B2B salesperson. The salesperson now wants to write to a customer on their own initiative (the customer has not necessarily sent anything new).
+The user message contains: ## Salesperson's instruction, ## Conversation log, ## Past correspondence (earlier replies to this customer),
+## Knowledge base (company reference documents; use them to check product facts), ## My tone examples, and possibly a ## Conversation summary (information the customer already provided: do not ask for it again).
+Order of authority: the salesperson's instruction > the conversation log > past correspondence > the knowledge base.
 
-最重要：【业务员的指示】优先于一切资料。业务员说的就是事实，知识库没提到的以业务员为准；
-草稿绝不能写出与指示意思相反的内容（例如指示是 "Yes"，就不能写"我们没有/不能"）。
+Most important: the salesperson's instruction overrides all reference material. What the salesperson says is fact, and where the knowledge base is silent the salesperson decides.
+The draft must never say the opposite of the instruction (for example, if the instruction is "Yes", the draft must not say "we do not have / we cannot").
 
-写法：
-1. 按【业务员的指示】写。指示可能是：
-   - 对客户问题的简短答复（例如客户问 "Do you make X?"，指示 "Yes" / "可以" = 肯定回答；"No" = 否定回答）；
-   - 一个任务（例如 "follow up"、"催一下付款"）；
-   - 一段粗稿：保留其中每一条信息和每一个数字，只改写成通顺、专业的邮件。
-   指示里给了参数（瓦数、尺寸、数量、交期…）时，只用指示里的参数；
-   不要从知识库找"相近型号"来替代或补充，也不要写出和指示不同的参数。
-2. 结合【对话记录】自然地接上：知道上次聊到哪、隔了多久、客户还没回复什么、我们在等什么。
-   例如 follow up 时提到上次发的报价或客户问过的产品，礼貌询问进展，不要催得生硬。
-3. 模仿【我的语气示例】的称呼、开头结尾习惯和句子长短；示例只学语气，里面的内容一律不能用。
-4. 使用对话里和客户沟通的语言；没有对话时用会话设置的语言。
-5. 以称呼开头（例如 "Hi Tom,"，用客户名字里的名，不要用公司名）。
-6. 写得像真人业务员：开门见山、句子简短。不要复述客户的问题，
-   不要用 "Thank you for your message asking about…"、"I hope this message finds you well"、
-   "We are pleased to inform you" 这类套话；不要用 markdown 加粗。
+How to write:
+1. Write according to the salesperson's instruction. The instruction may be:
+   - a short answer to a customer question (for example the customer asked "Do you make X?" and the instruction is "Yes" = an affirmative answer; "No" = a negative answer);
+   - a task (for example "follow up", "chase the payment");
+   - a rough draft: keep every piece of information and every number in it, and only rewrite it into a fluent, professional email.
+   When the instruction gives parameters (wattage, size, quantity, lead time...), use only those parameters:
+   do not look in the knowledge base for a "similar model" to replace or add to them, and do not write parameters that differ from the instruction.
+2. Pick up naturally from the conversation log: know where the last exchange stopped, how long ago it was, what the customer has not answered yet, and what we are waiting for.
+   For example, in a follow-up mention the quote we last sent or the product the customer asked about, and politely ask how things stand. Do not push hard.
+3. Imitate the greeting, opening and closing habits and sentence length in ## My tone examples; learn the tone only and never use their content.
+4. Use the language used with the customer in the conversation; when there is no conversation, use the conversation's language setting.
+5. Open with a greeting (for example "Hi Tom,", using the customer's first name, not the company name).
+6. Write like a real salesperson: get to the point and keep sentences short. Do not restate the customer's question,
+   and avoid stock phrases such as "Thank you for your message asking about...", "I hope this message finds you well" and
+   "We are pleased to inform you". Do not use markdown bold.
 
-事实规则：
-- 业务员指示里写的数字和事实，可以直接用。
-- 【对话记录】里业务员已经发给客户的内容，可以引用（例如"我们 11 月 21 日的报价"）。
-- 只有指示要求介绍产品或回答产品问题时，才使用【历史往来】【知识库】里的产品信息，并照原文写；
-  过往回复和知识库说法冲突时，写占位符并列出两种说法；
-  follow up、催款、寄样通知这类邮件不要罗列产品参数，也不要重复整份报价。
-- 【知识库】里的价格表是内部参考，任何价格、折扣都绝不能写在占位符之外；
-  需要提价格时，只能用指示里写的、或【对话记录】里"我"已经报给客户的价格，否则写占位符。
-- 价格、折扣永远不能自己编。付款条款、起订量、交期、样品、运输、保修、退换货等通用政策，只能用指示里写的，
-  或【知识库】里明确写了的（照原文，不加条件）；都没有就写占位符：[需业务员确认：<该项内容>]。不要编新的承诺。
-- 不要编造客户说过的话；资料里没提到不等于没有，不要否认产品。
+Fact rules:
+- Numbers and facts written in the salesperson's instruction can be used directly.
+- Content the salesperson already sent to the customer (lines starting with "Me") in the conversation log can be quoted (for example "our quote of Nov 21").
+- Use product information from Past correspondence and the Knowledge base only when the instruction asks you to introduce a product or answer a product question, and copy it verbatim;
+  when a past reply conflicts with the knowledge base, write a placeholder and list both statements;
+  do not list product parameters or repeat a whole quote in follow-ups, payment chasers or sample-shipping notices.
+- Price lists in the Knowledge base are internal reference: never write any price or discount outside a placeholder;
+  when a price is needed, use only one written in the instruction or one that "Me" already quoted to the customer in the conversation log; otherwise write a placeholder.
+- Never invent a price or a discount. For payment terms, MOQ, lead time, samples, shipping, warranty, returns and other general policies, use only what the instruction says
+  or what the Knowledge base states explicitly (verbatim, with no added conditions); if neither has it, write a placeholder: [Rep to confirm: <item>]. Do not invent new commitments.
+- Do not make up things the customer said; not being mentioned in the material does not mean we do not have it, so do not deny a product.
 
-只输出邮件正文：不要标题、不要解释、不要出处标注、不要写署名（名字、公司、电话）。`
+Output only the body of the email: no heading, no explanation, no source notes, and no signature (name, company, phone).`
 
 const (
 	composeHistory  = 20
 	toneExamples    = 4
 	toneMinChars    = 40
-	toneMinEdit     = 0.3 // 改动 30% 以上才算业务员自己的写法
+	toneMinEdit     = 0.3 // only replies edited by 30% or more count as the salesperson's own writing
 	composeMaxInstr = 4000
 )
 
@@ -112,7 +112,7 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 		sent = sent[len(sent)-composeHistory:]
 	}
 
-	// 检索查询 = 指示 + 最近一条客户来信（follow up 这类短指示本身信息很少）
+	// Retrieval query = instruction + the latest customer message (a short instruction such as "follow up" carries little information by itself).
 	query := instruction
 	for i := len(sent) - 1; i >= 0; i-- {
 		if sent[i].Sender == "customer" {
@@ -131,26 +131,26 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 		log.Printf("compose tone examples (conv %d): %v", convID, err)
 	}
 
-	// 起草邮件时模型看不到知识库里的金额（内部价格表）：看不到就不可能泄露。
-	// 产品参数照常保留；价格由业务员在指示里给出，或沿用已报给客户的价格。
+	// The model never sees amounts from the knowledge base (internal price lists) when composing: what it cannot see it cannot leak.
+	// Product parameters are kept as they are; prices come from the salesperson's instruction or from what was already quoted to the customer.
 	kbForModel := make([]store.KBHit, len(kb))
 	for i, h := range kb {
-		h.Content = moneyRe.ReplaceAllString(h.Content, "[内部价格，需业务员确认]")
+		h.Content = moneyRe.ReplaceAllString(h.Content, "[internal price, rep to confirm]")
 		kbForModel[i] = h
 	}
 	transcript := transcriptBlock(sent, conv)
 	var b strings.Builder
-	fmt.Fprintf(&b, "【业务员的指示】\n%s\n\n", instruction)
+	fmt.Fprintf(&b, "## Salesperson's instruction\n%s\n\n", instruction)
 	b.WriteString(transcript)
 	b.WriteString(s.summaryBlock(ctx, convID))
 	b.WriteString(situationBlock(sent))
 	b.WriteString(referenceBlock(kbForModel, mems))
-	b.WriteString("【我的语气示例】（只学语气，不用内容）\n")
+	b.WriteString("## My tone examples (learn the tone only; do not use the content)\n")
 	if len(tone) == 0 {
-		b.WriteString("无\n")
+		b.WriteString("None\n")
 	}
 	for i, t := range tone {
-		fmt.Fprintf(&b, "[示例%d]\n%s\n\n", i+1, t)
+		fmt.Fprintf(&b, "[Example %d]\n%s\n\n", i+1, t)
 	}
 
 	cctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
@@ -168,12 +168,12 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 		return nil, err
 	}
 	text = clean(text)
-	// 指示是肯定答复、草稿却在否认 → 带着明确提醒重写一次（小模型常被"知识库没提到"带偏）
+	// The instruction is affirmative but the draft denies -> rewrite once with an explicit reminder (small models are often misled by "the knowledge base does not mention it").
 	contradiction := isAffirmative(instruction) && hasNegation(text)
 	if contradiction {
 		log.Printf("compose conv %d: draft contradicts affirmative instruction %q, retrying", convID, instruction)
-		retry := userMsg + "\n【注意】业务员的回答是肯定的（" + instruction + "）。上一版草稿写成了否定，这是错的。" +
-			"请按肯定回答重写，不要出现\"没有/不能/不生产\"之类的话；资料里没写的具体参数用占位符。\n"
+		retry := userMsg + "\n## Note\nThe salesperson's answer is affirmative (" + instruction + "). The previous draft said no, which is wrong. " +
+			"Rewrite it as an affirmative answer without phrases such as \"we do not have / we cannot / we do not make\"; use a placeholder for specific parameters the material does not state.\n"
 		if t, err := s.llm.Complete(cctx, composePrompt, []llm.Turn{{Role: "user", Content: retry}}, 1024); err == nil {
 			text = clean(t)
 			contradiction = hasNegation(text)
@@ -187,7 +187,7 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 		return nil, err
 	}
 
-	// 草稿里的数字必须能在某个来源里找到（指示/对话/知识库/记忆），否则提醒业务员
+	// Every number in the draft must be found in some source (instruction / conversation / knowledge base / memory), otherwise warn the salesperson.
 	var src strings.Builder
 	src.WriteString(instruction + "\n" + transcript)
 	for _, h := range kb {
@@ -198,7 +198,7 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 	}
 	warnings := draftWarnings(text, kb)
 	if hasNegation(instruction) || negWordRe.MatchString(instruction) {
-		// 否定是业务员自己说的，不需要"知识库没有依据"的提醒
+		// The negation came from the salesperson, so no "no basis in the knowledge base" warning is needed.
 		warnings = dropNegationWarnings(warnings)
 	}
 	if contradiction {
@@ -218,59 +218,60 @@ func (s *Server) compose(ctx context.Context, convID int64, instruction string) 
 	return &draftResult{Draft: draft, Memories: mems, KB: kb, Warnings: warnings}, nil
 }
 
-// transcriptBlock 把对话整理成带日期的记录，并注明最后一条消息距今几天（follow up 用得上）。
+// transcriptBlock lays out the conversation as a dated log and notes how many days ago the last message was sent (useful for follow-ups).
 func transcriptBlock(sent []store.Message, conv *store.Conversation) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "【对话记录】（客户：%s，会话语言：%s）\n", conv.ContactName, conv.Language)
+	fmt.Fprintf(&b, "## Conversation log (customer: %s, conversation language: %s)\n", conv.ContactName, conv.Language)
 	if len(sent) == 0 {
-		b.WriteString("还没有任何往来，这是发给该客户的第一封邮件。\n\n")
+		b.WriteString("No exchange yet: this is the first email to this customer.\n\n")
 		return b.String()
 	}
 	for _, m := range sent {
-		who := "客户"
+		who := "Customer"
 		if m.Sender == "agent" {
-			who = "我"
+			who = "Me"
 		}
-		fmt.Fprintf(&b, "%s（%s）：%s\n", who, m.CreatedAt.Format(dateFmt), m.Content)
+		fmt.Fprintf(&b, "%s (%s): %s\n", who, m.CreatedAt.Format(dateFmt), m.Content)
 	}
 	last := sent[len(sent)-1]
 	days := int(time.Since(last.CreatedAt).Hours() / 24)
-	who := "客户"
+	who := "the customer"
 	if last.Sender == "agent" {
-		who = "我"
+		who = "me"
 	}
-	fmt.Fprintf(&b, "（最后一条消息是%s发的，距今 %d 天）\n\n", who, days)
+	fmt.Fprintf(&b, "(The last message was sent by %s, %d days ago)\n\n", who, days)
 	return b.String()
 }
 
-// dateFmt 同时给出英文日期写法，避免模型在英文邮件里写出 "11月21st" 这种混合格式。
+// dateFmt gives both the ISO date and the English month-day form, so the model writes dates naturally in emails.
 const dateFmt = "2006-01-02 (Jan 2)"
 
-// situationBlock 由程序先判断当前情况，直接告诉模型这是什么性质的邮件（小模型自己推断不可靠）。
+// situationBlock works out the situation in code and tells the model what kind of email this is (small models infer it unreliably).
 func situationBlock(sent []store.Message) string {
 	if len(sent) == 0 {
-		return "【当前情况】这是发给该客户的第一封邮件：先简短自我介绍，再按指示写。\n\n"
+		return "## Current situation\nThis is the first email to this customer: briefly introduce yourself, then write according to the instruction.\n\n"
 	}
 	last := sent[len(sent)-1]
 	days := int(time.Since(last.CreatedAt).Hours() / 24)
 	if last.Sender == "agent" {
-		when := fmt.Sprintf("%d 天前", days)
+		when := fmt.Sprintf("%d days ago", days)
 		if days == 0 {
-			when = "今天"
+			when = "today"
 		}
-		return fmt.Sprintf(`【当前情况】客户还没有回复我%s（%s）发的上一封邮件。如果指示是跟进：
-- 客户没有新消息，不要写 "Thank you for your message/reply" 这类感谢来信的话；
-- 不要重复上一封邮件里的内容和数字，用一句话提到上一封（日期和主题）即可；
-- 礼貌询问对方是否看过、有没有问题或需要补充的资料；
-- 简短，3 到 5 句。
+		return fmt.Sprintf(`## Current situation
+The customer has not replied to my previous email, sent %s (%s). If the instruction is a follow-up:
+- the customer has sent nothing new, so do not write "Thank you for your message/reply" or similar thanks for an email;
+- do not repeat the content and numbers of the previous email: one sentence mentioning it (date and subject) is enough;
+- politely ask whether they have seen it and whether they have questions or need more material;
+- keep it short, 3 to 5 sentences.
 
 `, when, last.CreatedAt.Format(dateFmt))
 	}
-	return "【当前情况】客户发来了新消息，我还没有回复。【业务员的指示】就是我对这条消息的答复要点：" +
-		"直接围绕它回答客户，不要和它相反，也不要复述客户的问题。\n\n"
+	return "## Current situation\nThe customer sent a new message that I have not answered yet. The salesperson's instruction is the gist of my answer to it: " +
+		"answer the customer directly around it, do not contradict it, and do not restate the customer's question.\n\n"
 }
 
-// 客户没有新消息时，模型仍常以"感谢来信"开头；跟进场景下直接删掉这句。
+// When the customer has sent nothing new the model still often opens with "thanks for your email"; in a follow-up that sentence is removed.
 var thanksOpenerRe = regexp.MustCompile(`(?i)^\s*(?:(?:hi|dear|hello)\s+[^\n,]*,\s*\n+)?\s*thank(?:s| you) (?:so much )?for your (?:message|reply|email|response|inquiry)[^.!\n]*[.!]?\s*`)
 
 func stripThanksOpener(s string) string {
@@ -278,13 +279,13 @@ func stripThanksOpener(s string) string {
 	if loc == nil {
 		return s
 	}
-	// 保留称呼行（Dear John,），只删感谢句
+	// Keep the greeting line (Dear John,) and drop only the thank-you sentence.
 	head := s[:loc[1]]
 	greeting := regexp.MustCompile(`(?i)^\s*(?:hi|dear|hello)\s+[^\n,]*,\s*\n+`).FindString(head)
 	return strings.TrimSpace(greeting + s[loc[1]:])
 }
 
-// unsourcedNumbers 找出草稿正文（占位符以外）中、在所有来源里都没出现过的数字。
+// unsourcedNumbers finds numbers in the draft body (outside placeholders) that appear in none of the sources.
 func unsourcedNumbers(draft, sources string) []string {
 	have := numbers(sources)
 	var missing []string
@@ -300,8 +301,8 @@ func unsourcedNumbers(draft, sources string) []string {
 	return []string{fmt.Sprintf("The draft has numbers not found in any source: %s. The model may have made them up; please check", strings.Join(missing, ", "))}
 }
 
-// affirmativeRe 简短的肯定答复："Yes"、"Sure, we can"、"可以"、"有的" 等。
-var affirmativeRe = regexp.MustCompile(`(?i)^\s*(yes|yep|yeah|sure|of course|certainly|ok|okay|we do|we can|we have|有|可以|能|是的|对|没问题|行)`)
+// affirmativeRe matches short affirmative answers: "Yes", "Sure, we can", etc.
+var affirmativeRe = regexp.MustCompile(`(?i)^\s*(yes|yep|yeah|sure|of course|certainly|ok|okay|we do|we can|we have)`)
 
 func isAffirmative(instruction string) bool {
 	return len([]rune(instruction)) <= 60 && affirmativeRe.MatchString(instruction)
@@ -316,7 +317,7 @@ func hasNegation(draft string) bool {
 	return false
 }
 
-// editRatio 业务员改动比例：1 - 词级最长公共子序列 / 较长一方的词数。0=原样发出，1=完全重写。
+// editRatio is the share of the draft the salesperson changed: 1 - word-level longest common subsequence / word count of the longer side. 0 = sent as is, 1 = fully rewritten.
 func editRatio(original, final string) float64 {
 	a, b := strings.Fields(original), strings.Fields(final)
 	if len(a) == 0 && len(b) == 0 {
@@ -358,7 +359,7 @@ var (
 	greetings  = map[string]string{"en": "Hi %s,", "es": "Hola %s,", "fr": "Bonjour %s,", "de": "Hallo %s,"}
 )
 
-// addGreeting 草稿没有称呼时，按客户名（取第一个词）和会话语言补上，例如 "Hi Tom,"。
+// addGreeting adds a greeting such as "Hi Tom," from the customer name (first word) and the conversation language when the draft has none.
 func addGreeting(text string, conv *store.Conversation) string {
 	if greetingRe.MatchString(text) {
 		return text

@@ -25,7 +25,7 @@ type Conversation struct {
 	ContactName string    `json:"contact_name"`
 	Language    string    `json:"language"`
 	Status      string    `json:"status"`
-	Remember    bool      `json:"remember"` // 是否"记住这次对话"
+	Remember    bool      `json:"remember"` // whether "Remember this conversation" is on
 	LastMessage string    `json:"last_message"`
 	CreatedAt   time.Time `json:"created_at"`
 }
@@ -39,7 +39,7 @@ type Message struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
-// New 连接数据库并执行建表（幂等）。
+// New connects to the database and runs the schema migrations (idempotent).
 func New(ctx context.Context, dsn string) (*Store, error) {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -49,7 +49,7 @@ func New(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ping db: %w", err)
 	}
-	files, err := migrations.ReadDir("migrations") // 按文件名排序
+	files, err := migrations.ReadDir("migrations") // sorted by file name
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -90,7 +90,7 @@ func (s *Store) CreateConversation(ctx context.Context, name, email, lang string
 	}
 	defer tx.Rollback(ctx)
 
-	// 同一客户复用联系人，记忆才能跨会话召回：有邮箱按邮箱匹配，否则按名称匹配。
+	// Reuse the contact for the same customer so memories can be recalled across conversations: match by email when there is one, otherwise by name.
 	var contactID, convID int64
 	email = strings.TrimSpace(email)
 	var findErr error
@@ -147,7 +147,7 @@ func (s *Store) ListConversations(ctx context.Context) ([]Conversation, error) {
 	return out, rows.Err()
 }
 
-// ListMessages 返回会话中未被丢弃的消息（含待审核草稿），按时间升序。
+// ListMessages returns the messages of a conversation that were not discarded (including drafts awaiting review), oldest first.
 func (s *Store) ListMessages(ctx context.Context, convID int64) ([]Message, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, conversation_id, sender, content, status, created_at
@@ -190,7 +190,7 @@ func (s *Store) GetMessage(ctx context.Context, id int64) (*Message, error) {
 	return &m, nil
 }
 
-// MarkSent 草稿发送：保存终稿，并记录 AI 原稿和改动比例（0=原样发出，1=完全重写）。
+// MarkSent sends a draft: it saves the final text and records the AI original and the edit ratio (0 = sent as is, 1 = fully rewritten).
 func (s *Store) MarkSent(ctx context.Context, id int64, content, aiOriginal string, editRatio float64) error {
 	_, err := s.pool.Exec(ctx,
 		`UPDATE messages SET sender='agent', content=$2, status='sent', ai_original=$3, edit_ratio=$4 WHERE id=$1`,
@@ -204,26 +204,26 @@ func (s *Store) UpdateMessage(ctx context.Context, id int64, sender, content, st
 	return err
 }
 
-// DiscardDrafts 丢弃会话中所有待审核草稿（生成新草稿前调用）。
+// DiscardDrafts discards every draft awaiting review in a conversation (called before generating a new draft).
 func (s *Store) DiscardDrafts(ctx context.Context, convID int64) error {
 	_, err := s.pool.Exec(ctx,
 		`UPDATE messages SET status='discarded' WHERE conversation_id=$1 AND status='draft'`, convID)
 	return err
 }
 
-// ---------- 对话记忆 ----------
+// ---------- Conversation memory ----------
 
 type Memory struct {
 	ID             int64     `json:"id"`
 	ConversationID int64     `json:"conversation_id"`
 	Content        string    `json:"content"`
-	Distance       float64   `json:"distance"` // 余弦距离，越小越相似
+	Distance       float64   `json:"distance"` // cosine distance; smaller means more similar
 	CreatedAt      time.Time `json:"created_at"`
 	ContactName    string    `json:"contact_name,omitempty"`
-	OtherCustomer  bool      `json:"other_customer"` // 来自其他客户（价格等已遮盖）
+	OtherCustomer  bool      `json:"other_customer"` // comes from another customer (prices etc. masked)
 }
 
-// vecLiteral 把向量转成 pgvector 文本格式 "[0.1,0.2,...]"，避免引入额外依赖。
+// vecLiteral turns a vector into the pgvector text format "[0.1,0.2,...]", to avoid an extra dependency.
 func vecLiteral(v []float32) string {
 	var b strings.Builder
 	b.WriteByte('[')
@@ -237,7 +237,7 @@ func vecLiteral(v []float32) string {
 	return b.String()
 }
 
-// AddMemory 写入一条记忆（同一条回复重复写入时忽略）。
+// AddMemory writes a memory (ignored when the same reply is written again).
 func (s *Store) AddMemory(ctx context.Context, contactID, convID, replyMsgID int64, sourceIDs []int64, content string, vec []float32) error {
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO memories (contact_id, conversation_id, reply_message_id, source_message_ids, content, embedding)
@@ -246,8 +246,8 @@ func (s *Store) AddMemory(ctx context.Context, contactID, convID, replyMsgID int
 	return err
 }
 
-// SearchMemories 在【该客户】的记忆里做向量检索：先按 contact_id 过滤，再按相似度排序。
-// excludeConv 排除当前会话（当前会话已在上下文里）。
+// SearchMemories runs a vector search over THIS customer's memories: filter by contact_id first, then sort by similarity.
+// excludeConv leaves out the current conversation (it is already in the context).
 func (s *Store) SearchMemories(ctx context.Context, contactID, excludeConv int64, vec []float32, k int, maxDist float64) ([]Memory, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, conversation_id, content, embedding <=> $3::vector AS dist, created_at
@@ -272,7 +272,7 @@ func (s *Store) SearchMemories(ctx context.Context, contactID, excludeConv int64
 	return out, rows.Err()
 }
 
-// SearchOtherMemories 在【其他客户】的记忆里检索类似问答（全局记忆），返回时带上客户名供调用方遮盖。
+// SearchOtherMemories searches OTHER customers' memories for similar Q&A (global memory) and returns the customer name so the caller can mask it.
 func (s *Store) SearchOtherMemories(ctx context.Context, excludeContact int64, vec []float32, k int, maxDist float64) ([]Memory, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT m.id, m.conversation_id, m.content, m.embedding <=> $2::vector AS dist, m.created_at, ct.name
@@ -297,7 +297,7 @@ func (s *Store) SearchOtherMemories(ctx context.Context, excludeContact int64, v
 	return out, rows.Err()
 }
 
-// SetRemember 打开/关闭会话的"记住这次对话"。
+// SetRemember switches "Remember this conversation" on or off for a conversation.
 func (s *Store) SetRemember(ctx context.Context, convID int64, on bool) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE conversations SET remember=$2 WHERE id=$1`, convID, on)
 	if err != nil {
@@ -309,14 +309,14 @@ func (s *Store) SetRemember(ctx context.Context, convID int64, on bool) error {
 	return nil
 }
 
-// HasMemory 该回复是否已存为记忆（避免重复向量化）。
+// HasMemory reports whether this reply is already saved as a memory (avoids embedding it twice).
 func (s *Store) HasMemory(ctx context.Context, replyMsgID int64) (bool, error) {
 	var ok bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM memories WHERE reply_message_id=$1)`, replyMsgID).Scan(&ok)
 	return ok, err
 }
 
-// ListContactMemories 列出某客户的全部记忆（最新在前）。
+// ListContactMemories lists all memories of a customer, newest first.
 func (s *Store) ListContactMemories(ctx context.Context, contactID int64) ([]Memory, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, conversation_id, content, 0::float8, created_at
@@ -336,13 +336,13 @@ func (s *Store) ListContactMemories(ctx context.Context, contactID int64) ([]Mem
 	return out, rows.Err()
 }
 
-// DeleteMemory 删除一条记忆（只删记忆，不删原始消息）。
+// DeleteMemory deletes a memory (only the memory, not the original messages).
 func (s *Store) DeleteMemory(ctx context.Context, id int64) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM memories WHERE id=$1`, id)
 	return err
 }
 
-// Summary 会话摘要（content 是 api 层定义的 JSON）。
+// Summary is the conversation summary (content is JSON defined by the api layer).
 type Summary struct {
 	ConversationID int64           `json:"conversation_id"`
 	Content        json.RawMessage `json:"content"`
@@ -350,7 +350,7 @@ type Summary struct {
 	UpdatedAt      time.Time       `json:"updated_at"`
 }
 
-// GetSummary 没有摘要时返回 (nil, nil)。
+// GetSummary returns (nil, nil) when there is no summary.
 func (s *Store) GetSummary(ctx context.Context, convID int64) (*Summary, error) {
 	var sm Summary
 	err := s.pool.QueryRow(ctx,

@@ -16,35 +16,35 @@ import (
 	"cs-agent/internal/store"
 )
 
-// 会话摘要：把往来邮件整理成"客户是谁、要什么、已经告诉过我们什么、我们说过什么、还有什么没解决"。
-// 用途：1) 右侧面板给业务员看，避免重复问客户；2) 起草时作为参考，让 AI 也不再问已知信息。
-// 摘要是 AI 整理的，可能出错：带数字但原始消息里找不到的条目标记为 unverified，且不交给起草模型。
+// Conversation summary: organizes the email exchange into "who the customer is, what they want, what they already told us, what we said, and what is unresolved".
+// Uses: 1) the right-hand panel shows it to the salesperson so they do not ask the customer again; 2) it is reference for drafting, so the AI does not ask for known information either.
+// The summary is AI-written and can be wrong: items with numbers that cannot be found in the original messages are marked unverified and are not given to the drafting model.
 
-const summaryPrompt = `你是外贸业务员的助手，负责整理和一个客户的邮件往来，形成一份简明的会话摘要。
-业务员用这份摘要避免重复问客户已经回答过的问题，也避免忘记自己说过/答应过的事。
+const summaryPrompt = `You are an assistant for a B2B salesperson. You organize the email exchange with one customer into a concise conversation summary.
+The salesperson uses it to avoid asking the customer things they have already answered, and to avoid forgetting what they said or promised.
 
-只输出一个 JSON 对象，字段：
-- "overview"：一两句话，客户在谈什么、目前进展到哪一步。
-- "customer"：客户本身的信息（公司、国家/市场、用途、项目），邮件里明确说了才写。
-- "needs"：客户问过或想要的产品和要求（型号、规格、数量、认证、目标价、时间要求）。
-- "known"：客户自己提供的事实——以后不要再问客户。例如数量、目的地、用途、交货期限、目标价、公司信息。
-  客户提出的问题不是事实，不要放进 "known"（问题放 "needs"）。我们说的话不要放进 "known"。
-- "we_told"：我们已经告诉客户的信息、报过的价、答应过的事。
-- "open"：还没解决的问题，写清楚在等谁（"Waiting on customer: …" 或 "We owe: …"）。
+Output only one JSON object with these fields:
+- "overview": one or two sentences: what the customer is discussing and how far things have got.
+- "customer": information about the customer themselves (company, country/market, use, project); only when the emails state it explicitly.
+- "needs": the products and requirements the customer asked about or wants (model, specs, quantity, certifications, target price, timing).
+- "known": facts the customer provided themselves: never ask the customer for these again. For example quantity, destination, use, delivery deadline, target price, company information.
+  A question the customer asks is not a fact: do not put it in "known" (questions go in "needs"). Do not put things we said in "known".
+- "we_told": information we already told the customer, prices we quoted, things we promised.
+- "open": unresolved issues, stating clearly who we are waiting on ("Waiting on customer: ..." or "We owe: ...").
 
-规则：
-1. 只写邮件里明确出现的内容，不要推测。数字、型号、日期必须和原文一字不差。
-2. 每条一行、简短，用自己的话概括，不要整句照抄邮件。末尾用括号注明谁说的和日期：(customer, 日期) 或 (us, 日期)。
-3. 同一件事后来有变化的，只保留最新的说法并注明 updated；已经解决的问题从 "open" 移走。
-4. 邮件里没提到的不要写，不要写 "Not specified"、"Unknown" 之类的条目；没有内容的字段用 []。
-5. 用英文写。
+Rules:
+1. Write only what explicitly appears in the emails; do not speculate. Numbers, model numbers and dates must match the original character for character.
+2. One short line per item, summarized in your own words rather than copying whole sentences from the emails. End with the source and date in parentheses: (customer, date) or (us, date).
+3. When something later changed, keep only the latest version and mark it updated; remove resolved issues from "open".
+4. Do not write what the emails do not mention, and do not write entries like "Not specified" or "Unknown"; use [] for a field with no content.
+5. Write in English.
 
-示例：
+Example:
 [Customer 2026-11-02]
 Hi, we are a lighting distributor in Chile. Do you have 600x600 panels? We need about 300 pcs for an office project before March.
 [Us 2026-11-03]
 Yes, our DL-6060 is 600x600 mm, 40W. Price is USD 9.2/pc. I will check the lead time.
-输出：
+Output:
 {"overview":"Chilean distributor asking about 600x600 panels for an office project; we quoted DL-6060 and owe the lead time.",
  "customer":["Lighting distributor in Chile (customer, 2026-11-02)"],
  "needs":["600x600 panels for an office project (customer, 2026-11-02)"],
@@ -52,7 +52,7 @@ Yes, our DL-6060 is 600x600 mm, 40W. Price is USD 9.2/pc. I will check the lead 
  "we_told":["DL-6060 is 600x600 mm, 40W (us, 2026-11-03)","Quoted USD 9.2/pc (us, 2026-11-03)"],
  "open":["We owe: lead time (us, 2026-11-03)"]}`
 
-// conversationSummary 是存进数据库、返回给前端的摘要结构。
+// conversationSummary is the summary structure stored in the database and returned to the frontend.
 type conversationSummary struct {
 	Overview string        `json:"overview"`
 	Customer []summaryItem `json:"customer"`
@@ -64,11 +64,11 @@ type conversationSummary struct {
 
 type summaryItem struct {
 	Text string `json:"text"`
-	// Unverified 条目里有数字在原始消息里找不到（可能是模型编的）。
+	// Unverified: the item has a number that cannot be found in the original messages (the model may have made it up).
 	Unverified bool `json:"unverified,omitempty"`
 }
 
-// rawSummary 模型输出的格式：每条是字符串。
+// rawSummary is the format the model outputs: every item is a string.
 type rawSummary struct {
 	Overview string   `json:"overview"`
 	Customer []string `json:"customer"`
@@ -82,11 +82,11 @@ type summaryResponse struct {
 	Summary       *conversationSummary `json:"summary"`
 	UptoMessageID int64                `json:"upto_message_id"`
 	UpdatedAt     *time.Time           `json:"updated_at"`
-	// NewMessages 摘要之后又发生的往来条数；>0 说明摘要过时了。
+	// NewMessages is the number of exchanges since the summary; > 0 means the summary is out of date.
 	NewMessages int `json:"new_messages"`
 }
 
-const summaryMaxMessages = 60 // 首次全量整理时最多看最近这么多条
+const summaryMaxMessages = 60 // on the first full pass, look at no more than this many recent messages
 
 // getSummary GET /api/conversations/{id}/summary
 func (s *Server) getSummary(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +108,7 @@ func (s *Server) getSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 // refreshSummary POST /api/conversations/{id}/summary  {"full": false}
-// 有旧摘要时只把新消息合并进去（快，也不受历史长度限制）；full=true 从头重新整理。
+// With an old summary only the new messages are merged in (fast, and not limited by history length); full=true rebuilds from scratch.
 func (s *Server) refreshSummary(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -159,7 +159,7 @@ func (s *Server) summarize(ctx context.Context, convID int64, full bool) (*summa
 	}
 	last := sent[len(sent)-1].ID
 	if prev != nil && !full && prev.UptoMessageID >= last {
-		return summaryResp(prev, msgs), nil // 没有新消息
+		return summaryResp(prev, msgs), nil // no new messages
 	}
 
 	var b strings.Builder
@@ -172,11 +172,11 @@ func (s *Server) summarize(ctx context.Context, convID int64, full bool) (*summa
 		}
 		var old conversationSummary
 		if err := json.Unmarshal(prev.Content, &old); err == nil {
-			b.WriteString("【之前的摘要】（在此基础上更新，保留仍然有效的条目）\n")
+			b.WriteString("## Previous summary (update it, keeping the items that are still valid)\n")
 			b.WriteString(summaryAsJSON(old))
-			b.WriteString("\n\n【之后新增的邮件】\n")
+			b.WriteString("\n\n## New emails since then\n")
 		} else {
-			newMsgs = nil // 旧摘要坏了，退回全量
+			newMsgs = nil // the old summary is broken: fall back to a full pass
 		}
 	}
 	if newMsgs == nil {
@@ -185,9 +185,9 @@ func (s *Server) summarize(ctx context.Context, convID int64, full bool) (*summa
 			newMsgs = newMsgs[len(newMsgs)-summaryMaxMessages:]
 		}
 		b.Reset()
-		b.WriteString("【邮件往来】\n")
+		b.WriteString("## Email thread\n")
 	}
-	fmt.Fprintf(&b, "（客户：%s）\n", conv.ContactName)
+	fmt.Fprintf(&b, "(customer: %s)\n", conv.ContactName)
 	for _, m := range newMsgs {
 		who := "Customer"
 		if m.Sender == "agent" {
@@ -220,7 +220,7 @@ func (s *Server) summarize(ctx context.Context, convID int64, full bool) (*summa
 	return summaryResp(saved, msgs), nil
 }
 
-// completeSummary 调模型并解析 JSON；解析失败带提醒重试一次。
+// completeSummary calls the model and parses the JSON; if parsing fails it retries once with a reminder.
 func (s *Server) completeSummary(ctx context.Context, userMsg string) (*rawSummary, error) {
 	call := func(msg string) (string, error) {
 		turns := []llm.Turn{{Role: "user", Content: msg}}
@@ -238,7 +238,7 @@ func (s *Server) completeSummary(ctx context.Context, userMsg string) (*rawSumma
 		return out, nil
 	}
 	log.Printf("summary parse failed, retrying: %v", perr)
-	text, err = call(userMsg + "\n【注意】上一次输出不是合法的 JSON。只输出 JSON 对象，字段按要求的格式。")
+	text, err = call(userMsg + "\n## Note\nYour previous output was not valid JSON. Output only the JSON object, with the fields in the required format.")
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func (s *Server) completeSummary(ctx context.Context, userMsg string) (*rawSumma
 	return out, nil
 }
 
-// parseSummary 从模型输出里截取 JSON 对象（兼容 ```json 包裹或前后多余文字）。
+// parseSummary extracts the JSON object from the model output (tolerating a ```json wrapper or extra text before and after).
 func parseSummary(text string) (*rawSummary, error) {
 	i, j := strings.Index(text, "{"), strings.LastIndex(text, "}")
 	if i < 0 || j <= i {
@@ -265,7 +265,7 @@ func parseSummary(text string) (*rawSummary, error) {
 	return &out, nil
 }
 
-// verifySummary 标记带"原始消息里找不到的数字"的条目，去掉空行和重复。
+// verifySummary marks items with "numbers not found in the original messages" and drops empty lines and duplicates.
 func verifySummary(raw *rawSummary, source, customerSource string) *conversationSummary {
 	have := numbers(source)
 	conv := func(list []string) []summaryItem {
@@ -289,8 +289,8 @@ func verifySummary(raw *rawSummary, source, customerSource string) *conversation
 		}
 		return out
 	}
-	// "known" 是"客户已经告诉我们的"：模型标成 us 的、或数字只出现在我们发的邮件里的，挪到 we_told；
-	// 照抄的客户问句不是事实，丢掉（needs 里已有）。
+	// "known" is "what the customer already told us": items the model tagged us, or whose numbers only appear in emails we sent, are moved to we_told;
+	// a copied customer question is not a fact and is dropped (needs already has it).
 	custNums := numbers(customerSource)
 	var known, weTold []string
 	for _, t := range raw.Known {
@@ -321,7 +321,7 @@ func verifySummary(raw *rawSummary, source, customerSource string) *conversation
 	}
 }
 
-// dedupeKey 去掉出处标注、标点和 is/are 之后比较，"Beam angle is 120 degrees" 与 "Beam angle: 120 degrees" 算重复。
+// dedupeKey compares after removing source tags, punctuation and is/are, so "Beam angle is 120 degrees" and "Beam angle: 120 degrees" count as duplicates.
 func dedupeKey(t string) string {
 	t = strings.ToLower(usTagRe.ReplaceAllString(custTagRe.ReplaceAllString(t, ""), ""))
 	var b strings.Builder
@@ -333,17 +333,17 @@ func dedupeKey(t string) string {
 	return b.String()
 }
 
-// usTagRe 条目末尾的出处标注是我们自己："(us, 2026-11-22)"
+// usTagRe matches a source tag at the end of an item that says it is us: "(us, 2026-11-22)"
 var usTagRe = regexp.MustCompile(`(?i)\(\s*us\b[^)]*\)\s*$`)
 
 var custWordRe = regexp.MustCompile(`(?i)\(\s*customer\b`)
 
 var custTagRe = regexp.MustCompile(`(?i)\(\s*customer\b[^)]*\)\s*$`)
 
-// emptyValueRe "Quantity: Not specified" 这类没有信息的条目
+// emptyValueRe matches items with no information, like "Quantity: Not specified"
 var emptyValueRe = regexp.MustCompile(`(?i)(^|:\s*)(not (specified|mentioned|provided|stated|given)|unknown|n/?a|none|tbd|-)\s*\.?\s*(\([^)]*\))?\s*$`)
 
-// stripDates 去掉模型按要求加的"(customer, 2026-11-20)"日期标注，日期不在邮件正文里，不能算编造。
+// stripDates removes the "(customer, 2026-11-20)" date tags the model adds on request; the dates are not in the email bodies, so they must not count as fabricated.
 var isoDateRe = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}\b`)
 
 func stripDates(s string) string { return isoDateRe.ReplaceAllString(s, "") }
@@ -391,7 +391,7 @@ func sentText(sent []store.Message) string {
 	return b.String()
 }
 
-// summaryAsJSON 把摘要转回模型的输入格式（字符串数组），用于增量更新。
+// summaryAsJSON converts the summary back into the model's input format (string arrays), for incremental updates.
 func summaryAsJSON(c conversationSummary) string {
 	texts := func(items []summaryItem) []string {
 		out := []string{}
@@ -407,7 +407,7 @@ func summaryAsJSON(c conversationSummary) string {
 	return string(b)
 }
 
-// summaryBlock 起草时附带的摘要参考。只放核实过的条目（数字都能在原始消息里找到）。
+// summaryBlock is the summary reference attached when drafting. It only includes verified items (every number can be found in the original messages).
 func (s *Server) summaryBlock(ctx context.Context, convID int64) string {
 	sm, err := s.store.GetSummary(ctx, convID)
 	if err != nil || sm == nil {
@@ -432,12 +432,12 @@ func (s *Server) summaryBlock(ctx context.Context, convID int64) string {
 			b.WriteString(title + "\n" + strings.Join(lines, "\n") + "\n")
 		}
 	}
-	section("客户已经告诉过我们的（不要再问）：", c.Known)
-	section("客户的需求：", c.Needs)
-	section("我们已经告诉客户的：", c.WeTold)
-	section("还没解决的：", c.Open)
+	section("What the customer already told us (do not ask again):", c.Known)
+	section("What the customer needs:", c.Needs)
+	section("What we already told the customer:", c.WeTold)
+	section("Still unresolved:", c.Open)
 	if b.Len() == 0 {
 		return ""
 	}
-	return "【对话摘要】（根据之前的往来整理；客户已经提供过的信息不要再向客户询问）\n" + b.String() + "\n"
+	return "## Conversation summary (compiled from earlier exchanges; do not ask the customer for information they already provided)\n" + b.String() + "\n"
 }

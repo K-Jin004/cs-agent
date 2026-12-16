@@ -96,7 +96,7 @@ export function ChatPage() {
     if (current) loadMsgs(current).catch(fail);
   }, [current, loadMsgs, fail]);
 
-  // 新消息 / 草稿出现时滚到底部
+  // scroll to the bottom when a new message / draft appears
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
@@ -106,7 +106,7 @@ export function ChatPage() {
     setSources((s) => ({ ...s, [id]: { memories: r.memories ?? [], kb: r.kb ?? [], warnings: r.warnings ?? [] } }));
   };
 
-  /* ---------- 操作 ---------- */
+  /* ---------- Actions ---------- */
 
   const createConv = async (name: string, email: string, language: string) => {
     try {
@@ -123,7 +123,7 @@ export function ChatPage() {
   const customerSend = async (content: string) => {
     if (!current) return false;
     setBusy('customer');
-    // 先把客户来信显示出来，草稿生成要等几十秒
+    // show the customer message first; generating the draft takes tens of seconds
     setMsgs((l) => [...l, { id: -Date.now(), conversation_id: current, sender: 'customer', content, status: 'sent', created_at: new Date().toISOString() }]);
     try {
       const r = await api.customerMessage(current, content);
@@ -180,7 +180,7 @@ export function ChatPage() {
     if (left > 0) {
       const ok = await confirm({
         title: `${left} placeholder${left > 1 ? 's' : ''} not filled in`,
-        body: <>The customer will see text like <code className="rounded bg-graphite px-1 text-amber">[需业务员确认：…]</code>. Send anyway?</>,
+        body: <>The customer will see text like <code className="rounded bg-graphite px-1 text-amber">[Rep to confirm: …]</code>. Send anyway?</>,
         okText: 'Send anyway', danger: true,
       });
       if (!ok) return;
@@ -198,7 +198,7 @@ export function ChatPage() {
       });
       await loadMsgs(current);
       loadList();
-      setSummaryKey((k) => k + 1); // 回复发出后，摘要自动增量更新
+      setSummaryKey((k) => k + 1); // after a reply is sent, the summary updates incrementally on its own
       toast(conv?.remember ? 'Sent and saved to memory' : 'Sent');
     } catch (e) {
       fail(e);
@@ -233,13 +233,14 @@ export function ChatPage() {
       toast(`Polished${n ? ` using ${n} of your past replies` : ' (no similar past replies, generic style)'}. ${r.numbers_checked} number${r.numbers_checked === 1 ? '' : 's'} checked${r.attempts > 1 ? ` (passed on attempt ${r.attempts})` : ''}. Read it once more before sending.`);
     } catch (e) {
       if (e instanceof ApiError) {
-        const b = e.body as { placeholders?: string[]; missing?: string[]; added?: string[]; added_terms?: string[]; added_denial?: boolean };
+        const b = e.body as { placeholders?: string[]; missing?: string[]; added?: string[]; added_terms?: string[]; added_denial?: boolean; changed_conditions?: string[] };
         let msg = e.message;
         if (b.placeholders?.length) msg += ':\n' + b.placeholders.join('\n');
         if (b.missing?.length) msg += `\nNumbers missing or changed after polishing: ${b.missing.join(', ')}`;
         if (b.added?.length) msg += `\nNumbers added by polishing: ${b.added.join(', ')}`;
         if (b.added_terms?.length) msg += `\nTerms added that the draft didn’t have: ${b.added_terms.join(', ')} (probably copied from a past reply)`;
         if (b.added_denial) msg += '\nPolishing added a denial (e.g. "we don’t have")';
+        if (b.changed_conditions?.length) msg += `\nA condition changed meaning (e.g. "more than 60" became "60 or more"): ${b.changed_conditions.join(', ')}`;
         toast(msg, 'err');
       } else fail(e);
     } finally {
@@ -291,7 +292,7 @@ export function ChatPage() {
     }
   };
 
-  /* ---------- 渲染 ---------- */
+  /* ---------- Render ---------- */
 
   return (
     <div className="flex h-full">

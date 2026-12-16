@@ -1,4 +1,4 @@
-// 后端接口与数据类型（对应 internal/api 与 internal/store 的 JSON）。
+// Backend API and data types (the JSON of internal/api and internal/store).
 
 export interface Conversation {
   id: number;
@@ -57,7 +57,7 @@ export interface KBDocument {
   chunk_list?: KBHit[];
 }
 
-/** 生成草稿时返回的参考来源（后端不持久化，前端按会话缓存） */
+/** Reference sources returned when a draft is generated (the backend does not persist them; the frontend caches them per conversation) */
 export interface Sources {
   memories: Memory[];
   kb: KBHit[];
@@ -70,7 +70,7 @@ export interface DraftResult extends Sources {
 
 export interface SummaryItem {
   text: string;
-  /** 条目里有数字在原始消息里找不到 */
+  /** the item has a number that cannot be found in the original messages */
   unverified?: boolean;
 }
 
@@ -107,7 +107,7 @@ async function req<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
   try {
     j = await r.json();
   } catch {
-    /* 非 JSON 响应 */
+    /* non-JSON response */
   }
   if (!r.ok) throw new ApiError(String(j.error ?? `HTTP ${r.status}`), r.status, j);
   return j as T;
@@ -162,5 +162,5 @@ export function fmtTime(iso: string) {
   return d.toDateString() === today.toDateString() ? hm : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${hm}`;
 }
 
-/** 草稿里的占位符，和后端 placeholderRe 一致 */
-export const PLACEHOLDER_RE = /\[需业务员确认[:：][^\]]*\]/g;
+/** Placeholders in a draft; must stay in sync with placeholderRe in the backend */
+export const PLACEHOLDER_RE = /\[Rep to confirm\s*:[^\]]*\]/gi;

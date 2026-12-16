@@ -1,4 +1,4 @@
-// Package llm 最简 LLM 客户端：只依赖标准库，直接调用 Anthropic Messages API。
+// Package llm is a minimal LLM client: standard library only, calling the Anthropic Messages API directly.
 package llm
 
 import (
@@ -46,7 +46,7 @@ type response struct {
 	} `json:"error"`
 }
 
-// Complete 发送对话并返回模型文本。turns 必须以 user 开头。
+// Complete sends the conversation and returns the model text. turns must start with a user turn.
 func (c *Client) Complete(ctx context.Context, system string, turns []Turn, maxTokens int) (string, error) {
 	body, err := json.Marshal(request{Model: c.model, MaxTokens: maxTokens, System: system, Messages: turns})
 	if err != nil {
